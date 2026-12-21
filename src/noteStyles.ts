@@ -3,13 +3,14 @@ import LineString from 'ol/geom/LineString';
 import Polygon from 'ol/geom/Polygon';
 import MultiPoint from 'ol/geom/MultiPoint';
 import { Circle, Fill, Icon, Stroke, Style, Text } from 'ol/style';
-import type { Coord, Note, Paper } from './types';
+import type { Coord, Note, Paper, TextMm } from './types';
+import { formatDim } from './geom';
 import { fontPxForMm, noteTextMm } from './textSize';
 
 export interface NoteCtx {
   k: number;
-  /** Altezza predefinita delle scritte (mm) e formato della tavola. */
-  notesMm: number;
+  /** Altezze predefinite delle scritte (mm) e formato della tavola. */
+  textMm: Required<TextMm>;
   paper: Paper;
   selectedId: string | null;
   /** In una tavola di singola zona i disegni "solo complessivo" sono nascosti. */
@@ -80,7 +81,7 @@ export function noteStyle(n: Note, resolution: number, ctx: NoteCtx): Style[] {
   const k = ctx.k;
   const selected = ctx.selectedId === n.id;
   // Scala della scritta: carattere base 16 portato all'altezza in mm voluta.
-  const tk = (fontPxForMm(noteTextMm(n, ctx.notesMm), ctx.paper) * k) / 16;
+  const tk = (fontPxForMm(noteTextMm(n, ctx.textMm), ctx.paper) * k) / 16;
   const styles: Style[] = [];
 
   if (n.kind === 'arrow' && n.coords.length >= 2) {
@@ -112,7 +113,98 @@ export function noteStyle(n: Note, resolution: number, ctx: NoteCtx): Style[] {
       new Style({ geometry: new Point(n.coords[0]), image: new Icon({ src: coIcon(n.color), scale: 0.42 * k }) }),
     );
     if (n.text) styles.push(new Style({ geometry: new Point(n.coords[0]), text: boxText(n.text, 16, tk, (24 * k) / tk + 16) }));
+  } else if (n.kind === 'dim' && n.coords.length >= 2) {
+    styles.push(...dimStyle(n, resolution, k, tk));
   }
   if (selected) styles.push(vertexStyle(n));
+  return styles;
+}
+
+/** Lunghezza misurata da una quota, in metri. */
+export const dimLength = (n: Note) => (n.coords.length >= 2 ? Math.hypot(n.coords[1][0] - n.coords[0][0], n.coords[1][1] - n.coords[0][1]) : 0);
+
+/** Testo della quota: quello scritto, oppure la misura in metri. */
+export const dimText = (n: Note) => n.text.trim() || `${formatDim(Math.round(dimLength(n) * 100) / 100)} m`;
+
+/**
+ * Quota: linea di misura con le frecce alle estremità e la misura sopra.
+ * Se è spostata dai punti misurati (offset) disegna anche le linee di richiamo.
+ */
+function dimStyle(n: Note, res: number, k: number, tk: number): Style[] {
+  const [a, b] = n.coords;
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (len === 0) return [];
+  const ux = (b[0] - a[0]) / len;
+  const uy = (b[1] - a[1]) / len;
+  const nx = -uy;
+  const ny = ux;
+  const off = n.offset ?? 0;
+  const a2: Coord = [a[0] + nx * off, a[1] + ny * off];
+  const b2: Coord = [b[0] + nx * off, b[1] + ny * off];
+  const stroke = new Stroke({ color: n.color, width: 1.3 * k, lineCap: 'butt' });
+  const styles: Style[] = [];
+
+  // Linee di richiamo: dal punto misurato (con un piccolo stacco) a poco oltre la linea di misura.
+  if (Math.abs(off) > 0) {
+    const s = Math.sign(off);
+    const gap = Math.min(2 * k * res, Math.abs(off) / 2);
+    const over = 4 * k * res;
+    for (const p of [a, b]) {
+      styles.push(
+        new Style({
+          geometry: new LineString([
+            [p[0] + nx * s * gap, p[1] + ny * s * gap],
+            [p[0] + nx * (off + s * over), p[1] + ny * (off + s * over)],
+          ]),
+          stroke,
+        }),
+      );
+    }
+  }
+
+  // Frecce verso l'interno se c'è spazio, altrimenti trattini obliqui.
+  const head = 9 * k * res;
+  const half = 3 * k * res;
+  if (len > head * 2.5) {
+    const ia: Coord = [a2[0] + ux * head, a2[1] + uy * head];
+    const ib: Coord = [b2[0] - ux * head, b2[1] - uy * head];
+    styles.push(
+      new Style({ geometry: new LineString([ia, ib]), stroke }),
+      new Style({ geometry: wedge(ia, a2, half), fill: new Fill({ color: n.color }) }),
+      new Style({ geometry: wedge(ib, b2, half), fill: new Fill({ color: n.color }) }),
+    );
+  } else {
+    const t = 4 * k * res;
+    const tick = (p: Coord): Coord[] => [
+      [p[0] - (ux + nx) * t, p[1] - (uy + ny) * t],
+      [p[0] + (ux + nx) * t, p[1] + (uy + ny) * t],
+    ];
+    const thick = new Stroke({ color: n.color, width: 2 * k });
+    styles.push(
+      new Style({ geometry: new LineString([a2, b2]), stroke }),
+      new Style({ geometry: new LineString(tick(a2)), stroke: thick }),
+      new Style({ geometry: new LineString(tick(b2)), stroke: thick }),
+    );
+  }
+
+  // Misura sopra la linea, con la scritta sempre dritta.
+  let ang = Math.atan2(uy, ux);
+  if (ang > Math.PI / 2) ang -= Math.PI;
+  if (ang <= -Math.PI / 2) ang += Math.PI;
+  const lift = (16 * tk * 0.5 + 3 * k) * res;
+  const mid: Coord = [(a2[0] + b2[0]) / 2 - Math.sin(ang) * lift, (a2[1] + b2[1]) / 2 + Math.cos(ang) * lift];
+  styles.push(
+    new Style({
+      geometry: new Point(mid),
+      text: new Text({
+        text: dimText(n),
+        font: font(16, tk),
+        rotation: -ang,
+        fill: new Fill({ color: n.color }),
+        stroke: new Stroke({ color: 'rgba(255,255,255,0.95)', width: 3.5 * tk }),
+        overflow: true,
+      }),
+    }),
+  );
   return styles;
 }

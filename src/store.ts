@@ -224,6 +224,7 @@ export const NOTE_DEFAULTS: Record<NoteKind, Pick<Note, 'text' | 'color' | 'size
   label: { text: 'TESTO', color: '#111111', size: 16 },
   callout: { text: 'TESTO', color: '#1f6fd1', size: 16 },
   co: { text: 'C.O.', color: '#d81e1e', size: 14 },
+  dim: { text: '', color: '#111111', size: 16 },
 };
 
 export const NOTE_NAMES: Record<NoteKind, string> = {
@@ -232,6 +233,7 @@ export const NOTE_NAMES: Record<NoteKind, string> = {
   label: 'Etichetta',
   callout: 'Etichetta con freccia',
   co: 'Controllo orario',
+  dim: 'Quota',
 };
 
 /** Gruppo "normale" (non jolly, non gommista): quelli che si formano per team di assistenza. */

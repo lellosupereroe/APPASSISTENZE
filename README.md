@@ -54,7 +54,7 @@ Poi apri http://localhost:5173 nel browser.
    - sposta e zooma la mappa per l'inquadratura, che viene ricordata per ogni tavola;
    - scegli in quale angolo mettere il riquadro info e il titolo dell'area;
    - carica i loghi e scrivi contatti e avviso (uguali in tutte le tavole);
-   - **Altezza dei testi in stampa (mm)**: per i numeri/codici delle piazzole, le etichette “AREA”, le scritte dei disegni e il titolo dell'area (il riquadro info segue). È l'altezza delle maiuscole e dei numeri sulla carta, uguale su ogni formato. Ogni scritta disegnata può avere la sua altezza in mm (selezionala sulla mappa).
+   - **Altezza dei testi in stampa (mm)**: per i numeri/codici delle piazzole, le misure delle piazzole e delle quote (in grassetto con alone bianco, leggibili sopra la foto), le etichette “AREA”, le scritte dei disegni e il titolo dell'area (il riquadro info segue). È l'altezza delle maiuscole e dei numeri sulla carta, uguale su ogni formato. Ogni scritta disegnata può avere la sua altezza in mm (selezionala sulla mappa).
    - **Formato per tavola**: ogni tavola si ricorda il suo formato (A4…A0); “Tutte” stampa ciascuna sul suo formato, anche mescolati nello stesso PDF.
    - **🔒 Blocca la scala**: con la scala bloccata lo zoom della mappa è spento (rotellina, doppio clic, +/−) e si può solo spostare l'inquadratura; “Ricentra” centra il contenuto senza cambiare scala.
    - **Scala**: libera (decide lo zoom) oppure fissa, es. 1:500, scelta dall'elenco o scritta in “Altra scala”. Con la scala fissa sposti la mappa senza cambiare zoom; se zoomi a mano la tavola torna libera. Ogni tavola ricorda la sua.
@@ -69,6 +69,7 @@ Poi apri http://localhost:5173 nel browser.
    - **Strada:** linea grigia, larghezza in metri.
    - **Etichetta** ed **Etichetta con freccia** (primo clic sul riquadro, secondo dove punta).
    - **Controllo orario (C.O.)** con testo sotto.
+   - **Quota**: due clic, si aggancia ad angoli e lati di piazzole e zone (Alt per non agganciare) e scrive la misura in metri. Nel pannello a destra: testo personalizzato (vuoto = misura), distanza della linea dai punti misurati con le linee di richiamo, lato, colore e altezza del testo.
    - Per modificare un disegno selezionalo con un clic: poi lo trascini, ne sposti i punti bianchi, cambi testo, colore e misura nel pannello. `Canc` lo elimina. "Solo nella tavola complessiva" lo nasconde nelle tavole delle singole aree.
 
 Il progetto si salva da solo nel browser. **Salva** scarica un file `.json` con zone, piazzole e dati, e **Apri…** lo riapre. La foto non è inclusa nel file e va ricaricata.

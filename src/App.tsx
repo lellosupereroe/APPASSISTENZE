@@ -27,6 +27,7 @@ const DRAW_HINTS: Record<MapMode, string> = {
   'draw-label': 'Etichetta: clic dove metterla, poi scrivi il testo nel pannello a destra.',
   'draw-callout': 'Etichetta con freccia: primo clic dove va il riquadro, secondo clic dove punta.',
   'draw-co': 'Controllo orario: clic dove metterlo.',
+  'draw-dim': 'Quota: clic sul primo punto e sul secondo. Si aggancia agli angoli e ai lati di piazzole e zone (Alt per non agganciare).',
 };
 
 export default function App() {
@@ -234,6 +235,7 @@ export default function App() {
               <option value="draw-label">Etichetta</option>
               <option value="draw-callout">Etichetta con freccia</option>
               <option value="draw-co">Controllo orario (C.O.)</option>
+              <option value="draw-dim">Quota (misura)</option>
             </select>
             <div className="seg">
               <button className={labelMode === 'dim' ? 'active' : ''} onClick={() => st.setLabelMode('dim')}>

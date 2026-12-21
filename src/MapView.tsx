@@ -18,6 +18,7 @@ import XYZ from 'ol/source/XYZ';
 import Draw from 'ol/interaction/Draw';
 import Translate from 'ol/interaction/Translate';
 import Modify from 'ol/interaction/Modify';
+import Snap from 'ol/interaction/Snap';
 import MouseWheelZoom from 'ol/interaction/MouseWheelZoom';
 import DoubleClickZoom from 'ol/interaction/DoubleClickZoom';
 import PinchZoom from 'ol/interaction/PinchZoom';
@@ -32,9 +33,9 @@ import type { FeatureLike } from 'ol/Feature';
 import 'ol/ol.css';
 
 import { useStore, groupNumbers, newId, nextLetter, NOTE_DEFAULTS, ZONE_COLORS } from './store';
-import { noteStyle, roadStyle, type NoteCtx } from './noteStyles';
-import { centroid, defaultLabelPos, findProblems, formatM, groupCorners, nearestOnPolygon, rectCorners, snapPlacement, zoneTitle, type Problems } from './geom';
-import type { Coord, Group, LabelMode, Note, NoteKind, Paper, Placement, Project, Selection } from './types';
+import { dimText, noteStyle, roadStyle, type NoteCtx } from './noteStyles';
+import { centroid, defaultLabelPos, findProblems, formatDim, groupCorners, nearestOnPolygon, rectCorners, snapPlacement, zoneTitle, type Problems } from './geom';
+import type { Coord, Group, LabelMode, Note, NoteKind, Paper, Placement, Project, Selection, TextMm } from './types';
 import { mapApi, resolutionFor, scaleOf } from './mapApi';
 import { analyzePhoto, fullResThreshold, photoPreview } from './photoPreview';
 import { BASEMAP_CREDITS, type Basemap } from './store';
@@ -131,8 +132,8 @@ interface StyleCtx {
   /** Fattore dei testi (1 a schermo, maggiore in anteprima/stampa). */
   k: number;
   /** Moltiplicatori della dimensione dei testi (dai mm scelti). */
-  t: { groups: number; zones: number };
-  notesMm: number;
+  t: { groups: number; zones: number; dims: number };
+  textMm: Required<TextMm>;
   paper: Paper;
   /** Mostra le etichette "AREA X" (no nelle tavole di una singola zona). */
   showZoneLabels: boolean;
@@ -165,22 +166,26 @@ function groupStyle(g: Group, ctx: StyleCtx, shown?: Coord[]): Style[] {
   ];
 
   if (ctx.labelMode === 'dim') {
+    // Misure in grassetto con alone bianco: si leggono anche sopra la foto.
+    const dk = k * ctx.t.dims;
+    const halo = new Stroke({ color: 'rgba(255,255,255,0.95)', width: 3.5 * dk });
     styles.push(
       new Style({
         geometry: new Point(center),
-        text: new Text({ text: g.displayCode, font: font(14, tk), rotation: rot, fill: new Fill({ color: jolly ? base : '#222' }) }),
+        text: new Text({ text: g.displayCode, font: font(14, tk, 'bold'), rotation: rot, fill: new Fill({ color: jolly ? base : '#222' }), stroke: halo }),
       }),
       new Style({
-        geometry: new Point(lerp(lerp(corners[0], corners[1], 0.5), center, 0.55)),
-        text: new Text({ text: formatM(g.length), font: font(10, tk), rotation: rot, fill: new Fill({ color: '#000' }) }),
+        geometry: new Point(lerp(lerp(corners[0], corners[1], 0.5), center, 0.5)),
+        text: new Text({ text: formatDim(g.length), font: font(10, dk, 'bold'), rotation: rot, fill: new Fill({ color: '#000' }), stroke: halo }),
       }),
       new Style({
         geometry: new Point(lerp(lerp(corners[1], corners[2], 0.5), center, 0.3)),
         text: new Text({
-          text: formatM(g.width),
-          font: font(10, tk),
+          text: formatDim(g.width),
+          font: font(10, dk, 'bold'),
           rotation: textRotation(corners[1], corners[2]),
           fill: new Fill({ color: '#000' }),
+          stroke: halo,
         }),
       }),
     );
@@ -276,6 +281,33 @@ function zoneLabelStyle(feature: FeatureLike, resolution: number, ctx: StyleCtx)
   ];
 }
 
+/** Quota mentre la si disegna: linea tratteggiata e misura che segue il mouse. */
+function dimSketchStyle(f: FeatureLike): Style[] {
+  const g = f.getGeometry();
+  if (g instanceof Point) {
+    return [new Style({ image: new Circle({ radius: 5, fill: new Fill({ color: '#fff' }), stroke: new Stroke({ color: '#111', width: 2 }) }) })];
+  }
+  if (!(g instanceof LineString)) return [];
+  const c = g.getCoordinates() as Coord[];
+  const styles = [new Style({ stroke: new Stroke({ color: '#111', width: 2, lineDash: [6, 4] }) })];
+  if (c.length >= 2 && c[0] !== c[c.length - 1]) {
+    const note = { text: '', coords: [c[0], c[c.length - 1]] } as Note;
+    styles.push(
+      new Style({
+        geometry: new Point(c[c.length - 1]),
+        text: new Text({
+          text: dimText(note),
+          font: 'bold 15px sans-serif',
+          offsetY: -18,
+          fill: new Fill({ color: '#111' }),
+          stroke: new Stroke({ color: '#fff', width: 4 }),
+        }),
+      }),
+    );
+  }
+  return styles;
+}
+
 export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Props) {
   const targetRef = useRef<HTMLDivElement>(null);
   const project = useStore((s) => s.project);
@@ -290,13 +322,13 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
 
   const paper: Paper = sheetView?.paper ?? 'A3';
   const mm = textMmOf(project.sheet);
-  const t = { groups: textMultiplier('groups', mm.groups, paper), zones: textMultiplier('zones', mm.zones, paper) };
-  const ctxRef = useRef<StyleCtx>({ project, labelMode, selection, problems, k: textScale, t, notesMm: mm.notes, paper, showZoneLabels });
-  ctxRef.current = { project, labelMode, selection, problems, k: textScale, t, notesMm: mm.notes, paper, showZoneLabels };
+  const t = { groups: textMultiplier('groups', mm.groups, paper), zones: textMultiplier('zones', mm.zones, paper), dims: textMultiplier('dims', mm.dims, paper) };
+  const ctxRef = useRef<StyleCtx>({ project, labelMode, selection, problems, k: textScale, t, textMm: mm, paper, showZoneLabels });
+  ctxRef.current = { project, labelMode, selection, problems, k: textScale, t, textMm: mm, paper, showZoneLabels };
 
   const noteCtx = (): NoteCtx => {
     const c = ctxRef.current;
-    return { k: c.k, notesMm: c.notesMm, paper: c.paper, selectedId: c.selection?.kind === 'note' ? c.selection.id : null, hideOverviewOnly: !c.showZoneLabels };
+    return { k: c.k, textMm: c.textMm, paper: c.paper, selectedId: c.selection?.kind === 'note' ? c.selection.id : null, hideOverviewOnly: !c.showZoneLabels };
   };
   const findNote = (f: FeatureLike): Note | undefined => (ctxRef.current.project.notes ?? []).find((n) => n.id === f.get('noteId'));
 
@@ -485,7 +517,14 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
 
     // Modifica vertici della zona o del disegno selezionato.
     const modify = new Modify({ features: layers.modifyFeatures });
+    // Le estremità delle quote si agganciano a piazzole e zone mentre le si trascina.
+    const modifySnaps = [layers.groupSource, layers.zoneSource].map((source) => new Snap({ source, pixelTolerance: 12 }));
+    modify.on('modifystart', (e) => {
+      const n = findNote(e.features.item(0));
+      modifySnaps.forEach((s) => s.setActive(n?.kind === 'dim'));
+    });
     modify.on('modifyend', (e) => {
+      modifySnaps.forEach((s) => s.setActive(false));
       const f = e.features.item(0);
       if (!f) return;
       if (f.get('noteId')) {
@@ -496,6 +535,10 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
       useStore.getState().updateZone(f.get('zoneId'), { coords: ring.slice(0, -1) });
     });
     map.addInteraction(modify);
+    modifySnaps.forEach((s) => {
+      s.setActive(false);
+      map.addInteraction(s);
+    });
 
     return () => {
       map.setTarget(undefined);
@@ -714,8 +757,9 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
       const isPoint = kind === 'label' || kind === 'co';
       draw = new Draw({
         type: isPoint ? 'Point' : 'LineString',
-        maxPoints: kind === 'callout' ? 2 : undefined,
+        maxPoints: kind === 'callout' || kind === 'dim' ? 2 : undefined,
         source: new VectorSource(),
+        style: kind === 'dim' ? dimSketchStyle : undefined,
       });
       draw.on('drawend', (e) => {
         const st = useStore.getState();
@@ -724,10 +768,19 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
       });
     }
     map.addInteraction(draw);
+    // Aggancio ad angoli e lati di piazzole e zone (va aggiunto dopo il disegno). Alt lo sospende.
+    const snaps = [layers.groupSource, layers.zoneSource, layers.noteSource].map((source) => new Snap({ source, pixelTolerance: 12 }));
+    snaps.forEach((s) => map.addInteraction(s));
+    const onKey = (e: KeyboardEvent) => snaps.forEach((s) => s.setActive(!e.altKey));
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKey);
     return () => {
       map.removeInteraction(draw);
+      snaps.forEach((s) => map.removeInteraction(s));
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKey);
     };
-  }, [mode, onModeChange]);
+  }, [mode, onModeChange, layers]);
 
   return <div ref={targetRef} className="map" />;
 }

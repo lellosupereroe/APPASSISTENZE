@@ -1,4 +1,6 @@
-import { noteTextMm, textMmOf } from './textSize';
+import { defaultNoteMm, noteTextMm, textMmOf } from './textSize';
+import { dimLength, dimText } from './noteStyles';
+import { formatDim } from './geom';
 import { useStore, groupNumbers, NOTE_NAMES } from './store';
 import { formatM, polygonArea } from './geom';
 import { placeGroup, zoomToGroup } from './actions';
@@ -92,12 +94,32 @@ export default function Inspector() {
     const n = (project.notes ?? []).find((x) => x.id === selection.id);
     if (!n) return null;
     const up = (patch: Parameters<typeof st.updateNote>[1]) => st.updateNote(n.id, patch);
-    const hasText = n.kind === 'label' || n.kind === 'callout' || n.kind === 'co';
+    const isDim = n.kind === 'dim';
+    const hasText = n.kind === 'label' || n.kind === 'callout' || n.kind === 'co' || isDim;
+    const mm = textMmOf(project.sheet);
     const sizeLabel = n.kind === 'road' ? 'Larghezza (m)' : n.kind === 'arrow' ? 'Spessore' : 'Dimensione testo';
     return (
       <aside className="inspector">
         <h3>{NOTE_NAMES[n.kind]}</h3>
-        {hasText && (
+        {isDim && (
+          <>
+            <p className="dim-value">
+              Misura: <b>{formatDim(Math.round(dimLength(n) * 100) / 100)} m</b>
+            </p>
+            <label>
+              Testo (vuoto = la misura)
+              <input value={n.text} placeholder={dimText({ ...n, text: '' })} onChange={(e) => up({ text: e.target.value })} />
+            </label>
+            <label>
+              Distanza della linea dai punti (m)
+              <input type="number" step={0.5} value={n.offset ?? 0} onChange={(e) => Number.isFinite(parseFloat(e.target.value)) && up({ offset: parseFloat(e.target.value) || undefined })} />
+            </label>
+            <button className="small" onClick={() => up({ offset: -(n.offset ?? 0) || undefined })} disabled={!n.offset}>
+              ⇅ Sposta la linea dall'altro lato
+            </button>
+          </>
+        )}
+        {hasText && !isDim && (
           <label>
             Testo (Invio per andare a capo)
             <textarea rows={3} autoFocus value={n.text} onChange={(e) => up({ text: e.target.value })} />
@@ -117,7 +139,7 @@ export default function Inspector() {
                 type="number"
                 step={0.5}
                 min={0.5}
-                value={noteTextMm(n, textMmOf(project.sheet).notes)}
+                value={noteTextMm(n, mm)}
                 onChange={(e) => parseFloat(e.target.value) > 0 && up({ textMm: parseFloat(e.target.value) })}
               />
             </label>
@@ -130,7 +152,7 @@ export default function Inspector() {
         </div>
         {hasText && n.textMm !== undefined && (
           <button className="small" onClick={() => up({ textMm: undefined })}>
-            Usa l'altezza predefinita ({textMmOf(project.sheet).notes} mm)
+            Usa l'altezza predefinita ({defaultNoteMm(n, mm)} mm)
           </button>
         )}
         <label className="check-row">

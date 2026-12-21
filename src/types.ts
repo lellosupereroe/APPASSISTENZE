@@ -22,8 +22,9 @@ export type Corner = 'tl' | 'tr' | 'bl' | 'br';
  * - label: etichetta di testo
  * - callout: etichetta con becco che punta a un punto (coords = [etichetta, punta])
  * - co: simbolo controllo orario, con testo sotto
+ * - dim: quota (coords = [inizio, fine]), con la misura scritta sopra
  */
-export type NoteKind = 'arrow' | 'road' | 'label' | 'callout' | 'co';
+export type NoteKind = 'arrow' | 'road' | 'label' | 'callout' | 'co' | 'dim';
 
 export interface Note {
   id: string;
@@ -37,6 +38,8 @@ export interface Note {
   overviewOnly?: boolean;
   /** Altezza della scritta in mm; assente = quella predefinita per i disegni. */
   textMm?: number;
+  /** Quota: distanza (m) della linea di misura dai punti misurati; il segno sceglie il lato. */
+  offset?: number;
 }
 
 /** Impaginazione di una tavola (complessivo o singola zona). */
@@ -75,6 +78,8 @@ export interface TextMm {
   notes: number;
   /** Titolo dell'area; il riquadro info cresce in proporzione. */
   boxes: number;
+  /** Misure delle piazzole e scritte delle quote. */
+  dims?: number;
 }
 
 export type Paper = 'A4' | 'A3' | 'A2' | 'A1' | 'A0';

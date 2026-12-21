@@ -10,22 +10,22 @@ import type { Note, Paper, SheetSettings, TextMm } from './types';
 /** Altezza delle maiuscole rispetto alla dimensione del carattere. */
 const CAP = 0.72;
 
-export const DEFAULT_TEXT_MM: TextMm = { groups: 4, zones: 3.5, notes: 4, boxes: 8 };
+export const DEFAULT_TEXT_MM: TextMm = { groups: 4, zones: 3.5, notes: 4, boxes: 8, dims: 3.5 };
 
 /** Dimensione base (px a foglio di riferimento) dei testi principali di ogni tipo. */
-const BASE_PX = { groups: 14, zones: 12, notes: 16 };
+const BASE_PX = { groups: 14, zones: 12, notes: 16, dims: 10 };
 /** Il titolo dell'area nel riquadro è alto 2,6% della larghezza del foglio. */
 const TITLE_CQW = 2.6;
 
-export function textMmOf(sheet: SheetSettings | undefined): TextMm {
-  return { ...DEFAULT_TEXT_MM, ...sheet?.textMm };
+export function textMmOf(sheet: SheetSettings | undefined): Required<TextMm> {
+  return { ...DEFAULT_TEXT_MM, ...sheet?.textMm } as Required<TextMm>;
 }
 
 /** mm di carta per px del foglio di riferimento. */
 const refMmPerPx = (paper: Paper) => mapMm(paper)[0] / SHEET_REF_WIDTH;
 
 /** Moltiplicatore da applicare ai testi della mappa per ottenere l'altezza voluta. */
-export function textMultiplier(kind: 'groups' | 'zones', mm: number, paper: Paper): number {
+export function textMultiplier(kind: 'groups' | 'zones' | 'dims', mm: number, paper: Paper): number {
   return mm / (CAP * BASE_PX[kind] * refMmPerPx(paper));
 }
 
@@ -34,9 +34,14 @@ export function boxScale(mm: number, paper: Paper): number {
   return mm / ((CAP * TITLE_CQW * mapMm(paper)[0]) / 100);
 }
 
+/** Altezza (mm) predefinita per le scritte di questo tipo di disegno. */
+export function defaultNoteMm(n: Note, mm: Required<TextMm>): number {
+  return n.kind === 'dim' ? mm.dims : mm.notes;
+}
+
 /** Altezza (mm) della scritta di un disegno: la sua, oppure quella predefinita. */
-export function noteTextMm(n: Note, notesMm: number): number {
-  return n.textMm ?? Math.round(((notesMm * n.size) / NOTE_DEFAULTS[n.kind].size) * 10) / 10;
+export function noteTextMm(n: Note, mm: Required<TextMm>): number {
+  return n.textMm ?? Math.round(((defaultNoteMm(n, mm) * n.size) / NOTE_DEFAULTS[n.kind].size) * 10) / 10;
 }
 
 /** Dimensione del carattere (px a foglio di riferimento) per un'altezza in mm. */

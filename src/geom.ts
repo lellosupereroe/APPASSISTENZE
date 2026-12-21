@@ -39,6 +39,11 @@ export function formatM(n: number): string {
   return n.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/** Misura leggibile: senza zeri inutili (10 · 7,5 · 12,35). */
+export function formatDim(n: number): string {
+  return n.toLocaleString('it-IT', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+}
+
 export function formatSize(length: number, width: number): string {
   const f = (n: number) => n.toLocaleString('it-IT', { maximumFractionDigits: 2 });
   return `${f(length)}x${f(width)}`;

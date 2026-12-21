@@ -410,6 +410,7 @@ export function SheetPanel({ onPrint, onPrintAll }: { onPrint: () => void; onPri
 const TEXT_ROWS: [keyof TextMm, string][] = [
   ['groups', 'Piazzole: numeri di gara e codici'],
   ['zones', 'Etichette “AREA” (complessivo)'],
+  ['dims', 'Misure delle piazzole e quote'],
   ['notes', 'Scritte dei disegni (predefinita)'],
   ['boxes', 'Titolo dell\'area (il riquadro info segue)'],
 ];
@@ -417,7 +418,7 @@ const TEXT_ROWS: [keyof TextMm, string][] = [
 /** Altezza dei testi in mm sulla carta: uguale in mappa, anteprima e stampa, su ogni formato. */
 function TextSizePanel() {
   const saved = useStore((s) => s.project.sheet?.textMm);
-  const mm = { ...DEFAULT_TEXT_MM, ...saved };
+  const mm = { ...DEFAULT_TEXT_MM, ...saved } as Required<TextMm>;
   const st = useStore.getState();
   const set = (key: keyof TextMm, v: number) => {
     if (!(v >= 0.5 && v <= 200)) return;
