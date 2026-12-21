@@ -19,7 +19,7 @@ export default function Inspector() {
     const vehicles = project.vehicles.filter((v) => v.groupCode === g.code);
     const rotate = (d: number) => g.pos && st.placeGroup(g.code, { ...g.pos, rot: ((g.pos.rot + d) % 360 + 360) % 360 });
     return (
-      <aside className="inspector">
+      <section className="inspector">
         <h3>
           {g.kind === 'jolly' ? 'Jolly' : 'Gruppo'} {g.displayCode} {g.label && <small>{g.label}</small>}
         </h3>
@@ -86,7 +86,7 @@ export default function Inspector() {
         >
           Elimina gruppo
         </button>
-      </aside>
+      </section>
     );
   }
 
@@ -99,7 +99,7 @@ export default function Inspector() {
     const mm = textMmOf(project.sheet);
     const sizeLabel = n.kind === 'road' ? 'Larghezza (m)' : n.kind === 'arrow' ? 'Spessore' : 'Dimensione testo';
     return (
-      <aside className="inspector">
+      <section className="inspector">
         <h3>{NOTE_NAMES[n.kind]}</h3>
         {isDim && (
           <>
@@ -155,6 +155,11 @@ export default function Inspector() {
             Usa l'altezza predefinita ({defaultNoteMm(n, mm)} mm)
           </button>
         )}
+        {(n.kind === 'arrow' || n.kind === 'road') && (
+          <label className="check-row">
+            <input type="checkbox" checked={!!n.smooth} onChange={(e) => up({ smooth: e.target.checked })} /> Linea curva (passa morbida per i punti)
+          </label>
+        )}
         <label className="check-row">
           <input type="checkbox" checked={!!n.overviewOnly} onChange={(e) => up({ overviewOnly: e.target.checked })} /> Solo nella tavola complessiva
         </label>
@@ -164,7 +169,7 @@ export default function Inspector() {
         <button className="danger small" onClick={() => st.deleteNote(n.id)}>
           Elimina
         </button>
-      </aside>
+      </section>
     );
   }
 
@@ -172,7 +177,7 @@ export default function Inspector() {
     const z = project.zones.find((x) => x.id === selection.id);
     if (!z) return null;
     return (
-      <aside className="inspector">
+      <section className="inspector">
         <h3>Zona</h3>
         <div className="row">
           <label style={{ flex: '0 0 70px' }}>
@@ -199,38 +204,31 @@ export default function Inspector() {
         <button className="danger small" onClick={() => window.confirm(`Eliminare la zona ${z.name}?`) && st.deleteZone(z.id)}>
           Elimina zona
         </button>
-      </aside>
+      </section>
     );
   }
 
   return (
-    <aside className="inspector">
-      <h3>Come si usa</h3>
-      <ol className="help">
-        <li>Carica la foto aerea (GeoTIFF).</li>
-        <li>Disegna le zone: clic sui vertici, doppio clic per chiudere.</li>
-        <li>Importa l'Excel delle assistenze (oppure carica l'esempio).</li>
-        <li>In “Vetture” inserisci le iscrizioni e scrivi chi fa assistenza: le vetture con la stessa assistenza finiscono nello stesso gruppo.</li>
-        <li>In “Gruppi per assistenza” premi “Posiziona”, poi trascina la piazzola.</li>
-        <li>Con il Magnete acceso, avvicinando una piazzola a un'altra gli spigoli si attaccano e si allinea l'angolo (tieni <kbd>Alt</kbd> per staccarla).</li>
-        <li>Con “Disegna…” aggiungi frecce, strade, etichette e simboli.</li>
-        <li>Stampa le tavole in versione Dimensioni o Numeri.</li>
-      </ol>
-      <h4>Tasti con piazzola selezionata</h4>
-      <ul className="help">
-        <li>
-          <kbd>Q</kbd> / <kbd>E</kbd> ruota di 5° (con <kbd>Shift</kbd> 1°)
-        </li>
-        <li>
-          Frecce: sposta di 0,10 m (con <kbd>Shift</kbd> 1 m)
-        </li>
-        <li>
-          <kbd>Canc</kbd> toglie dalla mappa
-        </li>
-        <li>
-          <kbd>Esc</kbd> deseleziona
-        </li>
-      </ul>
-    </aside>
+    <section className="inspector">
+      <p className="muted">Clic su una piazzola, una zona o un disegno per vederne e cambiarne le proprietà qui.</p>
+      <details className="keys">
+        <summary>Tasti utili</summary>
+        <ul className="help">
+          <li>
+            <kbd>Q</kbd> / <kbd>E</kbd> ruota la piazzola di 5° (con <kbd>Shift</kbd> 1°)
+          </li>
+          <li>Frecce: sposta la piazzola di 0,10 m (con <kbd>Shift</kbd> 1 m)</li>
+          <li>
+            <kbd>Canc</kbd> toglie dalla mappa / elimina il disegno
+          </li>
+          <li>
+            <kbd>Esc</kbd> annulla il disegno o deseleziona
+          </li>
+          <li>
+            <kbd>Alt</kbd> mentre trascini o disegni: niente aggancio
+          </li>
+        </ul>
+      </details>
+    </section>
   );
 }

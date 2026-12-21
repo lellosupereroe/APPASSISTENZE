@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import MapView, { type MapMode } from './MapView';
+import DrawTools from './DrawTools';
 import Tables from './Tables';
 import Inspector from './Inspector';
 import { emptyProject, useStore, type Basemap } from './store';
@@ -17,6 +18,21 @@ function download(name: string, content: string) {
   a.download = name;
   a.click();
   URL.revokeObjectURL(a.href);
+}
+
+/** Interruttore salvato nel browser. */
+function useLocalFlag(key: string, initial: boolean): [boolean, (v: boolean) => void] {
+  const [v, setV] = useState(() => {
+    const saved = localStorage.getItem(key);
+    return saved === null ? initial : saved === '1';
+  });
+  return [
+    v,
+    (nv: boolean) => {
+      localStorage.setItem(key, nv ? '1' : '0');
+      setV(nv);
+    },
+  ];
 }
 
 const DRAW_HINTS: Record<MapMode, string> = {
@@ -41,6 +57,9 @@ export default function App() {
   const st = useStore.getState();
   const [tiffFile, setTiffFile] = useState<File | null>(null);
   const [mode, setMode] = useState<MapMode>('select');
+  // Pannelli richiudibili per avere più mappa (ricordati tra una sessione e l'altra).
+  const [tablesOpen, setTablesOpen] = useLocalFlag('aa-tabelle-aperte', true);
+  const [sideClosed, setSideClosed] = useLocalFlag('aa-pannello-chiuso', false);
   const [message, setMessage] = useState('');
   const sheetView = useStore((s) => s.sheetView);
   const [sheetSize, setSheetSize] = useState<[number, number] | null>(null);
@@ -222,21 +241,6 @@ export default function App() {
         </div>
         {view === 'mappa' && (
           <div className="group">
-            <select
-              className={mode !== 'select' ? 'draw-select active' : 'draw-select'}
-              value={mode}
-              onChange={(e) => setMode(e.target.value as MapMode)}
-              title="Disegna sulla mappa"
-            >
-              <option value="select">✎ Disegna…</option>
-              <option value="draw-zone">Zona (area assistenza)</option>
-              <option value="draw-arrow">Freccia senso di marcia</option>
-              <option value="draw-road">Strada</option>
-              <option value="draw-label">Etichetta</option>
-              <option value="draw-callout">Etichetta con freccia</option>
-              <option value="draw-co">Controllo orario (C.O.)</option>
-              <option value="draw-dim">Quota (misura)</option>
-            </select>
             <div className="seg">
               <button className={labelMode === 'dim' ? 'active' : ''} onClick={() => st.setLabelMode('dim')}>
                 Dimensioni
@@ -292,7 +296,7 @@ export default function App() {
         )}
       </header>
 
-      {mode !== 'select' && (
+      {mode !== 'select' && sideClosed && view === 'mappa' && (
         <div className="message info">
           {DRAW_HINTS[mode]} <span className="muted">Esc per annullare.</span>
         </div>
@@ -322,9 +326,30 @@ export default function App() {
           <SheetOverlay />
         </div>
         </div>
-        {sheetView ? <SheetPanel onPrint={startPrint} onPrintAll={printAll} /> : <Inspector />}
+        {sheetView ? (
+          <SheetPanel onPrint={startPrint} onPrintAll={printAll} />
+        ) : (
+          <aside className={sideClosed ? 'side closed' : 'side'}>
+            <button className="side-toggle" title={sideClosed ? 'Apri il pannello' : 'Chiudi il pannello (restano le icone)'} onClick={() => setSideClosed(!sideClosed)}>
+              {sideClosed ? '◀' : '▶'}
+            </button>
+            <DrawTools mode={mode} onMode={setMode} collapsed={sideClosed} />
+            {!sideClosed && <Inspector />}
+          </aside>
+        )}
       </main>
-      {(view === 'tabelle' || !sheetView) && <Tables full={view === 'tabelle'} />}
+      {view === 'tabelle' ? (
+        <Tables full />
+      ) : (
+        !sheetView &&
+        (tablesOpen ? (
+          <Tables onClose={() => setTablesOpen(false)} />
+        ) : (
+          <button className="tables-reopen" onClick={() => setTablesOpen(true)} title="Apri le tabelle sotto la mappa">
+            ▲ Tabelle: {project.vehicles.length} vetture · {project.groups.filter((g) => g.pos).length}/{project.groups.length} gruppi posizionati
+          </button>
+        ))
+      )}
 
 
       <input

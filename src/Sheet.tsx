@@ -219,7 +219,7 @@ export function SheetPanel({ onPrint, onPrintAll }: { onPrint: () => void; onPri
   };
 
   return (
-    <aside className="inspector sheet-panel">
+    <aside className="side inspector sheet-panel">
       <h3>Tavola</h3>
       <label>
         Quale tavola

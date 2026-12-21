@@ -15,7 +15,7 @@ function num(value: string): number {
   return parseFloat(value.replace(',', '.'));
 }
 
-export default function Tables({ full = false }: { full?: boolean }) {
+export default function Tables({ full = false, onClose }: { full?: boolean; onClose?: () => void }) {
   const [tab, setTab] = useState<Tab>('vetture');
   const [filter, setFilter] = useState('');
   const [onlyTodo, setOnlyTodo] = useState(false);
@@ -214,6 +214,11 @@ export default function Tables({ full = false }: { full?: boolean }) {
           </button>
         )}
         {tab === 'vetture' && nErr === 0 && nWarn === 0 && project.vehicles.length > 0 && <span className="checks-ok">✓ nessun problema</span>}
+        {onClose && (
+          <button className="tables-close" title="Chiudi le tabelle per avere più mappa" onClick={onClose}>
+            ▼ Chiudi
+          </button>
+        )}
         {tab === 'gruppi' && (
           <>
             <label className="check">

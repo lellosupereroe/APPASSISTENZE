@@ -39,6 +39,58 @@ export function formatM(n: number): string {
   return n.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/**
+ * Curva morbida che passa per tutti i punti (Catmull-Rom centripeta: niente riccioli sugli angoli stretti).
+ * Restituisce una spezzata fitta da disegnare.
+ */
+export function smoothLine(pts: Coord[], steps = 16): Coord[] {
+  if (pts.length < 3) return pts;
+  const out: Coord[] = [pts[0]];
+  const P = [
+    [2 * pts[0][0] - pts[1][0], 2 * pts[0][1] - pts[1][1]] as Coord,
+    ...pts,
+    [2 * pts[pts.length - 1][0] - pts[pts.length - 2][0], 2 * pts[pts.length - 1][1] - pts[pts.length - 2][1]] as Coord,
+  ];
+  const tj = (a: Coord, b: Coord) => Math.max(Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1])), 1e-6);
+  for (let i = 1; i < P.length - 2; i++) {
+    const [p0, p1, p2, p3] = [P[i - 1], P[i], P[i + 1], P[i + 2]];
+    const t1 = tj(p0, p1);
+    const t2 = t1 + tj(p1, p2);
+    const t3 = t2 + tj(p2, p3);
+    for (let s = 1; s <= steps; s++) {
+      const t = t1 + ((t2 - t1) * s) / steps;
+      const mix = (a: Coord, b: Coord, ta: number, tb: number): Coord => [
+        ((tb - t) / (tb - ta)) * a[0] + ((t - ta) / (tb - ta)) * b[0],
+        ((tb - t) / (tb - ta)) * a[1] + ((t - ta) / (tb - ta)) * b[1],
+      ];
+      const a1 = mix(p0, p1, 0, t1);
+      const a2 = mix(p1, p2, t1, t2);
+      const a3 = mix(p2, p3, t2, t3);
+      const b1 = mix(a1, a2, 0, t2);
+      const b2 = mix(a2, a3, t1, t3);
+      out.push(mix(b1, b2, t1, t2));
+    }
+  }
+  return out;
+}
+
+/** Accorcia la spezzata di `len` dalla fine: restituisce la linea accorciata e il punto dove finisce. */
+export function trimEnd(pts: Coord[], len: number): { line: Coord[]; base: Coord } {
+  let left = len;
+  for (let i = pts.length - 1; i > 0; i--) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (d >= left) {
+      const t = (d - left) / d;
+      const base: Coord = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      return { line: [...pts.slice(0, i), base], base };
+    }
+    left -= d;
+  }
+  return { line: [pts[0], pts[0]], base: pts[0] };
+}
+
 /** Misura leggibile: senza zeri inutili (10 · 7,5 · 12,35). */
 export function formatDim(n: number): string {
   return n.toLocaleString('it-IT', { minimumFractionDigits: 0, maximumFractionDigits: 2 });

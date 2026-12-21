@@ -34,7 +34,7 @@ import 'ol/ol.css';
 
 import { useStore, groupNumbers, newId, nextLetter, NOTE_DEFAULTS, ZONE_COLORS } from './store';
 import { dimensionStyles, dimText, noteStyle, roadStyle, type NoteCtx } from './noteStyles';
-import { centroid, defaultLabelPos, findProblems, formatDim, groupCorners, nearestOnPolygon, rectCorners, snapPlacement, zoneTitle, type Problems } from './geom';
+import { centroid, defaultLabelPos, findProblems, formatDim, groupCorners, smoothLine, nearestOnPolygon, rectCorners, snapPlacement, zoneTitle, type Problems } from './geom';
 import type { Coord, Group, LabelMode, Note, NoteKind, Paper, Placement, Project, Selection, TextMm } from './types';
 import { mapApi, resolutionFor, scaleOf } from './mapApi';
 import { analyzePhoto, fullResThreshold, photoPreview } from './photoPreview';
@@ -277,6 +277,26 @@ function zoneLabelStyle(feature: FeatureLike, resolution: number, ctx: StyleCtx)
   ];
 }
 
+/** Freccia o strada mentre la si disegna: si vede già la curva morbida. */
+function curveSketchStyle(kind: 'arrow' | 'road') {
+  const d = NOTE_DEFAULTS[kind];
+  return (f: FeatureLike, res: number): Style[] => {
+    const g = f.getGeometry();
+    if (g instanceof Point) {
+      return [new Style({ image: new Circle({ radius: 5, fill: new Fill({ color: '#fff' }), stroke: new Stroke({ color: d.color, width: 2 }) }) })];
+    }
+    if (!(g instanceof LineString)) return [];
+    const pts = g.getCoordinates() as Coord[];
+    return [
+      new Style({
+        geometry: new LineString(smoothLine(pts)),
+        stroke: new Stroke({ color: d.color, width: kind === 'road' ? Math.max(2, d.size / res) : d.size, lineCap: 'round', lineJoin: 'round' }),
+      }),
+      new Style({ geometry: new MultiPoint(pts), image: new Circle({ radius: 3, fill: new Fill({ color: '#fff' }), stroke: new Stroke({ color: '#333', width: 1 }) }) }),
+    ];
+  };
+}
+
 /** Quota mentre la si disegna: linea tratteggiata e misura che segue il mouse. */
 function dimSketchStyle(f: FeatureLike): Style[] {
   const g = f.getGeometry();
@@ -327,6 +347,13 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
     return { k: c.k, textMm: c.textMm, paper: c.paper, selectedId: c.selection?.kind === 'note' ? c.selection.id : null, hideOverviewOnly: !c.showZoneLabels, showDims: c.labelMode === 'dim' };
   };
   const findNote = (f: FeatureLike): Note | undefined => (ctxRef.current.project.notes ?? []).find((n) => n.id === f.get('noteId'));
+  // Il disegno con i punti della geometria mostrata: mentre lo si sposta o modifica, segue il mouse.
+  const liveNote = (f: FeatureLike): Note | undefined => {
+    const n = findNote(f);
+    if (!n) return undefined;
+    const coords = featureCoords(f);
+    return coords.length === n.coords.length ? { ...n, coords } : n;
+  };
 
   const [layers] = useState(() => {
     const zoneSource = new VectorSource();
@@ -338,7 +365,7 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
       noteLayer: new VectorLayer({
         source: noteSource,
         style: (f, res) => {
-          const n = findNote(f);
+          const n = liveNote(f);
           return n ? noteStyle(n, res, noteCtx()) : [];
         },
         zIndex: 4,
@@ -346,7 +373,7 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
       roadLayer: new VectorLayer({
         source: noteSource,
         style: (f, res) => {
-          const n = findNote(f);
+          const n = liveNote(f);
           return n ? roadStyle(n, res, noteCtx()) : [];
         },
         zIndex: 1,
@@ -755,11 +782,11 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
         type: isPoint ? 'Point' : 'LineString',
         maxPoints: kind === 'callout' || kind === 'dim' ? 2 : undefined,
         source: new VectorSource(),
-        style: kind === 'dim' ? dimSketchStyle : undefined,
+        style: kind === 'dim' ? dimSketchStyle : kind === 'arrow' || kind === 'road' ? curveSketchStyle(kind) : undefined,
       });
       draw.on('drawend', (e) => {
         const st = useStore.getState();
-        st.addNote({ id: newId(), kind, coords: featureCoords(e.feature), ...NOTE_DEFAULTS[kind] });
+        st.addNote({ id: newId(), kind, coords: featureCoords(e.feature), ...NOTE_DEFAULTS[kind], ...(kind === 'arrow' || kind === 'road' ? { smooth: true } : {}) });
         onModeChange('select');
       });
     }

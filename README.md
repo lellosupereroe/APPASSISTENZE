@@ -71,6 +71,7 @@ Poi apri http://localhost:5173 nel browser.
    - **Strada:** linea grigia, larghezza in metri.
    - **Etichetta** ed **Etichetta con freccia** (primo clic sul riquadro, secondo dove punta).
    - **Controllo orario (C.O.)** con testo sotto.
+   - **Frecce e strade curve**: passano morbide per i punti cliccati (spline); si può tornare alla linea spezzata togliendo “Linea curva”. La punta della freccia è proporzionata allo spessore.
    - **Quota** (visibile solo con “Dimensioni”, in mappa e nelle tavole delle misure): due clic, si aggancia ad angoli e lati di piazzole e zone (Alt per non agganciare) e scrive la misura in metri. Nel pannello a destra: testo personalizzato (vuoto = misura), distanza della linea dai punti misurati con le linee di richiamo, lato, colore e altezza del testo.
    - Per modificare un disegno selezionalo con un clic: poi lo trascini, ne sposti i punti bianchi, cambi testo, colore e misura nel pannello. `Canc` lo elimina. "Solo nella tavola complessiva" lo nasconde nelle tavole delle singole aree.
 
@@ -94,3 +95,8 @@ Il file Excel delle iscrizioni contiene nomi e telefoni: **non va messo nel repo
 | `src/Tables.tsx` | Tabelle Gruppi / Vetture / Zone |
 | `src/Inspector.tsx` | Pannello proprietà dell'elemento selezionato |
 | `src/mapApi.ts` | Zoom, misure carta, cornice e scala |
+
+## Spazio per disegnare
+
+- Gli strumenti di disegno sono nel pannello a destra (al posto della vecchia guida). Con ▶ il pannello si stringe e restano solo le icone; ◀ lo riapre.
+- Le tabelle sotto la mappa si chiudono con “▼ Chiudi” e si riaprono dalla barra “▲ Tabelle” in fondo. L'app ricorda come li hai lasciati.

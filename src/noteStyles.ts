@@ -4,7 +4,7 @@ import Polygon from 'ol/geom/Polygon';
 import MultiPoint from 'ol/geom/MultiPoint';
 import { Circle, Fill, Icon, Stroke, Style, Text } from 'ol/style';
 import type { Coord, Note, Paper, TextMm } from './types';
-import { formatDim } from './geom';
+import { formatDim, smoothLine, trimEnd } from './geom';
 import { fontPxForMm, noteTextMm } from './textSize';
 
 export interface NoteCtx {
@@ -56,15 +56,27 @@ function wedge(from: Coord, tip: Coord, half: number): Polygon {
   return new Polygon([[[from[0] + nx, from[1] + ny], tip, [from[0] - nx, from[1] - ny], [from[0] + nx, from[1] + ny]]]);
 }
 
+/** Punta di freccia con la coda incavata, dalla base in `from` fino a `tip`. */
+function arrowHead(from: Coord, tip: Coord, half: number): Polygon {
+  const dx = tip[0] - from[0];
+  const dy = tip[1] - from[1];
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = (-dy / len) * half;
+  const ny = (dx / len) * half;
+  const notch: Coord = [from[0] + dx * 0.25, from[1] + dy * 0.25];
+  return new Polygon([[[from[0] + nx, from[1] + ny], tip, [from[0] - nx, from[1] - ny], notch, [from[0] + nx, from[1] + ny]]]);
+}
+
 /** Stile delle strade: va su un livello sotto le zone. */
 export function roadStyle(n: Note, resolution: number, ctx: NoteCtx): Style[] {
   if (n.kind !== 'road' || (n.overviewOnly && ctx.hideOverviewOnly)) return [];
   const selected = ctx.selectedId === n.id;
+  const line = new LineString(n.smooth ? smoothLine(n.coords) : n.coords);
+  const w = Math.max(1, n.size / resolution);
   const styles = [
-    new Style({
-      geometry: new LineString(n.coords),
-      stroke: new Stroke({ color: n.color, width: Math.max(1, n.size / resolution), lineCap: 'round', lineJoin: 'round' }),
-    }),
+    // Bordo leggermente più scuro, poi il nastro della strada.
+    new Style({ geometry: line, stroke: new Stroke({ color: 'rgba(0,0,0,0.28)', width: w + 2 * ctx.k, lineCap: 'round', lineJoin: 'round' }) }),
+    new Style({ geometry: line, stroke: new Stroke({ color: n.color, width: w, lineCap: 'round', lineJoin: 'round' }) }),
   ];
   if (selected) styles.push(vertexStyle(n));
   return styles;
@@ -88,17 +100,18 @@ export function noteStyle(n: Note, resolution: number, ctx: NoteCtx): Style[] {
   const styles: Style[] = [];
 
   if (n.kind === 'arrow' && n.coords.length >= 2) {
-    const last = n.coords[n.coords.length - 1];
-    const prev = n.coords[n.coords.length - 2];
-    const headLen = 14 * k * resolution;
-    const d = Math.hypot(last[0] - prev[0], last[1] - prev[1]) || 1;
-    const base: Coord = [last[0] - ((last[0] - prev[0]) / d) * headLen, last[1] - ((last[1] - prev[1]) / d) * headLen];
+    const pts = n.smooth ? smoothLine(n.coords) : n.coords;
+    const last = pts[pts.length - 1];
+    // Punta proporzionata allo spessore; la linea si ferma alla base della punta.
+    const headLen = Math.max(14, n.size * 4.5) * k * resolution;
+    const { line } = trimEnd(pts, headLen * 0.85);
+    const dir = trimEnd(pts, headLen).base;
     styles.push(
       new Style({
-        geometry: new LineString([...n.coords.slice(0, -1), base]),
+        geometry: new LineString(line),
         stroke: new Stroke({ color: n.color, width: n.size * k, lineCap: 'round', lineJoin: 'round' }),
       }),
-      new Style({ geometry: wedge(base, last, 6 * k * resolution), fill: new Fill({ color: n.color }) }),
+      new Style({ geometry: arrowHead(dir, last, Math.max(6, n.size * 2) * k * resolution), fill: new Fill({ color: n.color }) }),
       new Style({
         geometry: new Point(n.coords[0]),
         image: new Circle({ radius: n.size * 2.2 * k, fill: new Fill({ color: n.color }) }),

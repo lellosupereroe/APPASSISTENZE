@@ -38,6 +38,8 @@ export interface Note {
   overviewOnly?: boolean;
   /** Altezza della scritta in mm; assente = quella predefinita per i disegni. */
   textMm?: number;
+  /** Freccia e strada: linea curva (spline) che passa morbida per i punti. */
+  smooth?: boolean;
   /** Quota: distanza (m) della linea di misura dai punti misurati; il segno sceglie il lato. */
   offset?: number;
 }
