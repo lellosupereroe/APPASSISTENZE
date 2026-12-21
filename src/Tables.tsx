@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { useStore, groupNumbers, newId, nextGroupCode } from './store';
 import { placeGroup, showOnMap, zoomToGroup } from './actions';
 import { findProblems, formatM, polygonArea, sameName } from './geom';
+import { checkVehicles, type Issue } from './checks';
+import { useTableView, matchText, type Col } from './tableView';
 import type { Group, Vehicle, VehicleStatus } from './types';
 
 type Tab = 'gruppi' | 'vetture' | 'zone';
@@ -37,6 +39,150 @@ export default function Tables({ full = false }: { full?: boolean }) {
     [project.vehicles],
   );
 
+  // Controlli sulle vetture (numeri doppi, nomi ripetuti, …).
+  const issues = useMemo(() => checkVehicles(project), [project]);
+  const nErr = [...issues.values()].filter((l) => l.some((i) => i.level === 'err')).length;
+  const nWarn = [...issues.values()].filter((l) => l.every((i) => i.level === 'warn')).length;
+
+  const groupWarnings = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const g of project.groups) {
+      const warn: string[] = [];
+      if (problems.overlaps.has(g.code)) warn.push(`sovrapposta a ${problems.overlaps.get(g.code)!.join(', ')}`);
+      if (problems.outside.has(g.code)) warn.push('fuori zona');
+      if (g.sizeVariants) warn.push(`misure diverse: ${g.sizeVariants.join(' / ')}`);
+      if (g.kind !== 'jolly' && !project.vehicles.some((v) => v.groupCode === g.code)) warn.push('nessuna vettura');
+      m.set(g.code, warn.join(' · '));
+    }
+    return m;
+  }, [project.groups, project.vehicles, problems]);
+
+  const areaOptions = useMemo(
+    () => [...areaNames.map((a) => ({ value: a, label: a })), { value: '=', label: '(vuota)' }],
+    [areaNames],
+  );
+  const areaTest = (area: string, f: string) => (f === '=' ? !area.trim() : sameName(area, f));
+
+  const vehicleCols = useMemo<Col<Vehicle>[]>(() => {
+    const groupOf = (v: Vehicle) => project.groups.find((g) => g.code === v.groupCode);
+    const text = (key: keyof Vehicle, label: string): Col<Vehicle> => ({ key, label, value: (v) => v[key] as string });
+    return [
+      {
+        key: 'check',
+        label: '⚠',
+        title: 'Controlli: errori (rosso) e avvisi (giallo). Clic per ordinare.',
+        value: (v) => {
+          const l = issues.get(v.id);
+          return l ? (l.some((i) => i.level === 'err') ? 2 : 1) : null;
+        },
+        options: [
+          { value: 'any', label: 'con problemi' },
+          { value: 'err', label: 'solo errori' },
+          { value: 'none', label: 'senza problemi' },
+        ],
+        test: (v, f) => {
+          const l = issues.get(v.id);
+          return f === 'none' ? !l : f === 'err' ? !!l?.some((i) => i.level === 'err') : !!l;
+        },
+      },
+      { key: 'num', label: 'Num.', value: (v) => v.num },
+      text('team', 'Assistenza'),
+      {
+        key: 'priority',
+        label: 'Prio',
+        value: (v) => v.priority,
+        options: [
+          { value: 'M', label: 'M' },
+          { value: 'S', label: 'S' },
+          { value: 'GM', label: 'GM' },
+          { value: '=', label: '(vuota)' },
+        ],
+        test: (v, f) => (f === '=' ? !v.priority : v.priority === f),
+      },
+      text('driver1', 'Conduttore 1'),
+      text('driver2', 'Conduttore 2'),
+      { key: 'car', label: 'Vettura', value: (v) => `${v.make} ${v.model}`.trim() },
+      text('size', 'Misura rich.'),
+      ...(full ? [text('noleggiatore', 'Noleggiatore'), text('scuderia', 'Scuderia'), text('referente', 'Referente'), text('tel', 'Tel. referente')] : []),
+      {
+        key: 'group',
+        label: 'GRP',
+        value: (v) => groupOf(v)?.displayCode ?? v.groupCode,
+        test: (v, f) => matchText(`${groupOf(v)?.displayCode ?? v.groupCode} ${groupOf(v)?.label ?? groupOf(v)?.team ?? ''}`.trim(), f),
+      },
+      { key: 'area', label: 'Area', value: (v) => v.area, options: areaOptions, test: (v, f) => areaTest(v.area, f) },
+      {
+        key: 'status',
+        label: 'Stato',
+        value: (v) => v.status,
+        options: [
+          { value: 'attivo', label: 'attivo' },
+          { value: 'da verificare', label: 'da verificare' },
+          { value: 'ritirato', label: 'ritirato' },
+        ],
+        test: (v, f) => v.status === f,
+      },
+      text('note', 'Note'),
+      { key: 'actions', label: '', value: () => null, noFilter: true },
+    ];
+  }, [issues, full, project.groups, areaOptions]);
+
+  const groupCols = useMemo<Col<Group>[]>(() => {
+    const nums = (g: Group) => groupNumbers(g, project.vehicles);
+    return [
+      { key: 'code', label: 'GRP', value: (g) => g.displayCode },
+      { key: 'team', label: 'Assistenza', value: (g) => (g.kind === 'jolly' ? 'jolly' : (g.label ?? g.team)) },
+      { key: 'length', label: 'Lungh.', value: (g) => g.length },
+      { key: 'width', label: 'Prof.', value: (g) => g.width },
+      { key: 'm2', label: 'm²', value: (g) => g.length * g.width },
+      { key: 'area', label: 'Area', value: (g) => g.area, options: areaOptions, test: (g, f) => areaTest(g.area, f) },
+      {
+        key: 'nums',
+        label: 'Numeri',
+        // Ordina per il numero più basso del gruppo.
+        value: (g) => {
+          const n = nums(g).map((x) => parseInt(x, 10)).filter(Number.isFinite);
+          return n.length ? Math.min(...n) : null;
+        },
+        test: (g, f) => nums(g).some((n) => matchText(n, f)) || matchText(nums(g).join(' '), f),
+      },
+      {
+        key: 'warn',
+        label: 'Avvisi',
+        value: (g) => groupWarnings.get(g.code),
+        options: [
+          { value: '!', label: 'con avvisi' },
+          { value: '=', label: 'senza avvisi' },
+        ],
+      },
+      {
+        key: 'placed',
+        label: '',
+        value: (g) => (g.pos ? 'posizionato' : 'da posizionare'),
+        options: [
+          { value: 'da posizionare', label: 'da posizionare' },
+          { value: '=posizionato', label: 'posizionati' },
+        ],
+        title: 'Clic per ordinare per posizionato / da posizionare',
+      },
+    ];
+  }, [project.vehicles, areaOptions, groupWarnings]);
+
+  const vehicleRows = useMemo(
+    () => project.vehicles.filter((v) => matches(filter, v.num, v.team, v.driver1, v.driver2, v.groupCode, v.area, v.note, v.scuderia, v.noleggiatore)),
+    [project.vehicles, filter],
+  );
+  const groupRows = useMemo(
+    () =>
+      project.groups
+        .filter((g) => !onlyTodo || !g.pos)
+        .filter((g) => matches(filter, g.displayCode, g.team, g.area, g.label, groupNumbers(g, project.vehicles).join(' '))),
+    [project.groups, project.vehicles, filter, onlyTodo],
+  );
+  const vView = useTableView(vehicleRows, vehicleCols, vehicleId, vehicleNum);
+  const gView = useTableView(groupRows, groupCols, groupId, groupCodeOf);
+  const view = tab === 'vetture' ? vView : tab === 'gruppi' ? gView : null;
+
   return (
     <div className={full ? 'tables full' : 'tables'}>
       <div className="tabs">
@@ -51,6 +197,23 @@ export default function Tables({ full = false }: { full?: boolean }) {
           3. Zone e riepilogo ({project.zones.length})
         </button>
         <input className="filter" placeholder="Cerca…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        {view && (view.active > 0 || view.sort) && (
+          <button className="small" onClick={view.clear} title="Togli i filtri delle colonne e torna all'ordine originale">
+            ✕ Filtri e ordine{view.active ? ` (${view.active})` : ''}
+          </button>
+        )}
+        {tab === 'vetture' && (nErr > 0 || nWarn > 0) && (
+          <button
+            className={`checks-btn ${nErr ? 'err' : 'warn'}`}
+            title="Mostra solo le vetture con problemi"
+            onClick={() => vView.setFilters({ ...vView.filters, check: 'any' })}
+          >
+            ⚠ {nErr ? `${nErr} con errori` : ''}
+            {nErr && nWarn ? ' · ' : ''}
+            {nWarn ? `${nWarn} con avvisi` : ''}
+          </button>
+        )}
+        {tab === 'vetture' && nErr === 0 && nWarn === 0 && project.vehicles.length > 0 && <span className="checks-ok">✓ nessun problema</span>}
         {tab === 'gruppi' && (
           <>
             <label className="check">
@@ -114,29 +277,9 @@ export default function Tables({ full = false }: { full?: boolean }) {
       <div className="table-wrap">
         {tab === 'gruppi' && (
           <table>
-            <thead>
-              <tr>
-                <th>GRP</th>
-                <th>Assistenza</th>
-                <th>Lungh.</th>
-                <th>Prof.</th>
-                <th>m²</th>
-                <th>Area</th>
-                <th>Numeri</th>
-                <th>Avvisi</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {project.groups
-                .filter((g) => !onlyTodo || !g.pos)
-                .filter((g) => matches(filter, g.displayCode, g.team, g.area, g.label, groupNumbers(g, project.vehicles).join(' ')))
-                .map((g) => {
-                  const warn: string[] = [];
-                  if (problems.overlaps.has(g.code)) warn.push(`sovrapposta a ${problems.overlaps.get(g.code)!.join(', ')}`);
-                  if (problems.outside.has(g.code)) warn.push('fuori zona');
-                  if (g.sizeVariants) warn.push(`misure diverse: ${g.sizeVariants.join(' / ')}`);
-                  if (g.kind !== 'jolly' && !project.vehicles.some((v) => v.groupCode === g.code)) warn.push('nessuna vettura');
+            <thead>{gView.head}</thead>
+            <tbody {...gView.bodyProps}>
+              {gView.rows.map((g) => {
                   const isSel = selection?.kind === 'group' && selection.code === g.code;
                   return (
                     <tr key={g.code} className={isSel ? 'selected' : ''} onClick={() => st.select({ kind: 'group', code: g.code })}>
@@ -177,7 +320,7 @@ export default function Tables({ full = false }: { full?: boolean }) {
                         <AreaSelect value={g.area} options={areaNames} onChange={(area) => st.updateGroup(g.code, { area })} />
                       </td>
                       <td>{groupNumbers(g, project.vehicles).join(' ')}</td>
-                      <td className="warn">{warn.join(' · ')}</td>
+                      <td className="warn">{groupWarnings.get(g.code)}</td>
                       <td className="actions">
                         {g.pos ? (
                           <button onClick={(e) => (e.stopPropagation(), zoomToGroup(g))}>Vai</button>
@@ -196,36 +339,18 @@ export default function Tables({ full = false }: { full?: boolean }) {
 
         {tab === 'vetture' && (
           <table>
-            <thead>
-              <tr>
-                <th>Num.</th>
-                <th>Assistenza</th>
-                <th>Prio</th>
-                <th>Conduttore 1</th>
-                <th>Conduttore 2</th>
-                <th>Vettura</th>
-                <th>Misura rich.</th>
-                {full && (
-                  <>
-                    <th>Noleggiatore</th>
-                    <th>Scuderia</th>
-                    <th>Referente</th>
-                    <th>Tel. referente</th>
-                  </>
-                )}
-                <th>GRP</th>
-                <th>Area</th>
-                <th>Stato</th>
-                <th>Note</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {project.vehicles
-                .filter((v) => matches(filter, v.num, v.team, v.driver1, v.driver2, v.groupCode, v.area, v.note, v.scuderia, v.noleggiatore))
-                .map((v) => (
-                  <VehicleRow key={v.id} v={v} groups={project.groups} areaNames={areaNames} full={full} />
-                ))}
+            <thead>{vView.head}</thead>
+            <tbody {...vView.bodyProps}>
+              {vView.rows.map((v) => (
+                <VehicleRow key={v.id} v={v} groups={project.groups} areaNames={areaNames} full={full} issues={issues.get(v.id)} />
+              ))}
+              {vView.rows.length === 0 && (
+                <tr>
+                  <td colSpan={vehicleCols.length} className="muted">
+                    Nessuna vettura con questi filtri.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         )}
@@ -324,6 +449,11 @@ export default function Tables({ full = false }: { full?: boolean }) {
   );
 }
 
+const vehicleId = (v: Vehicle) => v.id;
+const vehicleNum = (v: Vehicle) => v.num;
+const groupId = (g: Group) => g.code;
+const groupCodeOf = (g: Group) => g.displayCode;
+
 function AreaSelect({ value, options, onChange }: { value: string; options: string[]; onChange: (v: string) => void }) {
   // Un nome che non è una zona disegnata (es. dall'Excel dell'anno scorso) resta visibile ma segnalato.
   const old = value && !options.some((o) => sameName(o, value)) ? value : null;
@@ -340,15 +470,25 @@ function AreaSelect({ value, options, onChange }: { value: string; options: stri
   );
 }
 
-function VehicleRow({ v, groups, areaNames, full }: { v: Vehicle; groups: Group[]; areaNames: string[]; full: boolean }) {
+function VehicleRow({ v, groups, areaNames, full, issues }: { v: Vehicle; groups: Group[]; areaNames: string[]; full: boolean; issues?: Issue[] }) {
   const st = useStore.getState();
   const up = (patch: Partial<Vehicle>) => st.updateVehicle(v.id, patch);
+  // Cella evidenziata (rosso errore, giallo avviso) con la spiegazione al passaggio del mouse.
+  const cell = (field: keyof Vehicle) => {
+    const l = issues?.filter((i) => i.field === field);
+    if (!l?.length) return {};
+    return { className: l.some((i) => i.level === 'err') ? 'cell-err' : 'cell-warn', title: l.map((i) => i.msg).join('\n') };
+  };
+  const hasErr = issues?.some((i) => i.level === 'err');
   return (
     <tr className={v.status === 'ritirato' ? 'ritirato' : v.status === 'da verificare' ? 'verificare' : ''}>
-      <td>
+      <td className="check-cell" title={issues?.map((i) => `• ${i.msg}`).join('\n')}>
+        {issues ? <span className={hasErr ? 'mark-err' : 'mark-warn'}>{hasErr ? '!' : '?'}</span> : null}
+      </td>
+      <td {...cell('num')}>
         <input className="w-num" type="number" value={v.num ?? ''} onChange={(e) => up({ num: e.target.value === '' ? null : parseInt(e.target.value, 10) })} />
       </td>
-      <td>
+      <td {...cell('team')}>
         {/* Il gruppo si assegna quando si esce dalla casella (o con Invio), non a ogni lettera. */}
         <input
           key={v.team}
@@ -367,35 +507,35 @@ function VehicleRow({ v, groups, areaNames, full }: { v: Vehicle; groups: Group[
           <option value="GM">GM</option>
         </select>
       </td>
-      <td>
+      <td {...cell('driver1')}>
         <input value={v.driver1} onChange={(e) => up({ driver1: e.target.value })} />
       </td>
-      <td>
+      <td {...cell('driver2')}>
         <input value={v.driver2} onChange={(e) => up({ driver2: e.target.value })} />
       </td>
       <td className="nowrap">
         {v.make} {v.model}
       </td>
-      <td>
+      <td {...cell('size')}>
         <input className="w-size" value={v.size} onChange={(e) => up({ size: e.target.value })} />
       </td>
       {full && (
         <>
-          <td>
+          <td {...cell('noleggiatore')}>
             <input value={v.noleggiatore} onChange={(e) => up({ noleggiatore: e.target.value })} />
           </td>
-          <td>
+          <td {...cell('scuderia')}>
             <input value={v.scuderia} onChange={(e) => up({ scuderia: e.target.value })} />
           </td>
-          <td>
+          <td {...cell('referente')}>
             <input value={v.referente} onChange={(e) => up({ referente: e.target.value })} />
           </td>
-          <td>
+          <td {...cell('tel')}>
             <input value={v.tel} onChange={(e) => up({ tel: e.target.value })} />
           </td>
         </>
       )}
-      <td>
+      <td {...cell('groupCode')}>
         <select value={v.groupCode} onChange={(e) => up({ groupCode: e.target.value })}>
           <option value="">—</option>
           {groups.map((g) => (
@@ -406,7 +546,7 @@ function VehicleRow({ v, groups, areaNames, full }: { v: Vehicle; groups: Group[
           ))}
         </select>
       </td>
-      <td>
+      <td {...cell('area')}>
         <AreaSelect value={v.area} options={areaNames} onChange={(area) => up({ area })} />
       </td>
       <td>

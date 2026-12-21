@@ -13,7 +13,15 @@ export function sampleProject(): Project {
     ['007', 'ETA TEAM', 16, 8, 'ZONA SUD', [60, 61]],
     ['008', 'THETA MOTORI', 8, 8, 'ZONA SUD', [70]],
   ] as const;
-  const names = ['ROSSI Mario', 'BIANCHI Luca', 'VERDI Paolo', 'NERI Anna', 'GALLI Marco', 'CONTI Sara', 'FERRARI Gino', 'RICCI Elena'];
+  // Nomi inventati, tutti diversi (cognome × nome).
+  const surnames = ['ROSSI', 'BIANCHI', 'VERDI', 'NERI', 'GALLI', 'CONTI', 'FERRARI', 'RICCI', 'MARINI', 'COSTA'];
+  const firsts = ['Mario', 'Luca', 'Paolo', 'Anna', 'Marco', 'Sara', 'Gino', 'Elena'];
+  let k = 0;
+  const nextName = () => {
+    const n = `${surnames[k % surnames.length]} ${firsts[Math.floor(k / surnames.length) % firsts.length]}`;
+    k++;
+    return n;
+  };
   const groups: Group[] = teams.map(([code, team, length, width, area]) => ({
     code,
     displayCode: code,
@@ -25,14 +33,14 @@ export function sampleProject(): Project {
   }));
   groups.push({ code: 'Z_G-1', displayCode: 'G', label: 'GOMMISTA UNO', team: 'GOMMISTA UNO', length: 12, width: 5, area: 'ZONA NORD', note: '' });
   const vehicles: Vehicle[] = teams.flatMap(([code, team, length, width, area, nums]) =>
-    nums.map((num, i) => ({
+    nums.map((num) => ({
       id: newId(),
       num,
       team,
       noleggiatore: '',
       priority: num > 60 ? ('S' as const) : ('M' as const),
-      driver1: names[(num + i) % names.length],
-      driver2: names[(num + i + 3) % names.length],
+      driver1: nextName(),
+      driver2: nextName(),
       make: 'MARCA',
       model: 'MODELLO',
       scuderia: '',
