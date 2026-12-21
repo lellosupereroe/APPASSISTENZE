@@ -3,12 +3,14 @@ import LineString from 'ol/geom/LineString';
 import Polygon from 'ol/geom/Polygon';
 import MultiPoint from 'ol/geom/MultiPoint';
 import { Circle, Fill, Icon, Stroke, Style, Text } from 'ol/style';
-import type { Coord, Note } from './types';
+import type { Coord, Note, Paper } from './types';
+import { fontPxForMm, noteTextMm } from './textSize';
 
 export interface NoteCtx {
   k: number;
-  /** Scala dei testi (k per il moltiplicatore scelto). */
-  tk: number;
+  /** Altezza predefinita delle scritte (mm) e formato della tavola. */
+  notesMm: number;
+  paper: Paper;
   selectedId: string | null;
   /** In una tavola di singola zona i disegni "solo complessivo" sono nascosti. */
   hideOverviewOnly: boolean;
@@ -77,6 +79,8 @@ export function noteStyle(n: Note, resolution: number, ctx: NoteCtx): Style[] {
   if (n.kind === 'road' || (n.overviewOnly && ctx.hideOverviewOnly)) return [];
   const k = ctx.k;
   const selected = ctx.selectedId === n.id;
+  // Scala della scritta: carattere base 16 portato all'altezza in mm voluta.
+  const tk = (fontPxForMm(noteTextMm(n, ctx.notesMm), ctx.paper) * k) / 16;
   const styles: Style[] = [];
 
   if (n.kind === 'arrow' && n.coords.length >= 2) {
@@ -97,17 +101,17 @@ export function noteStyle(n: Note, resolution: number, ctx: NoteCtx): Style[] {
       }),
     );
   } else if (n.kind === 'label') {
-    styles.push(new Style({ geometry: new Point(n.coords[0]), text: boxText(n.text, n.size, ctx.tk) }));
+    styles.push(new Style({ geometry: new Point(n.coords[0]), text: boxText(n.text, 16, tk) }));
   } else if (n.kind === 'callout' && n.coords.length >= 2) {
     styles.push(
       new Style({ geometry: wedge(n.coords[0], n.coords[1], 13 * k * resolution), fill: new Fill({ color: n.color }) }),
-      new Style({ geometry: new Point(n.coords[0]), text: boxText(n.text, n.size, ctx.tk) }),
+      new Style({ geometry: new Point(n.coords[0]), text: boxText(n.text, 16, tk) }),
     );
   } else if (n.kind === 'co') {
     styles.push(
       new Style({ geometry: new Point(n.coords[0]), image: new Icon({ src: coIcon(n.color), scale: 0.42 * k }) }),
     );
-    if (n.text) styles.push(new Style({ geometry: new Point(n.coords[0]), text: boxText(n.text, n.size, ctx.tk, ((24 + n.size) * k) / ctx.tk) }));
+    if (n.text) styles.push(new Style({ geometry: new Point(n.coords[0]), text: boxText(n.text, 16, tk, (24 * k) / tk + 16) }));
   }
   if (selected) styles.push(vertexStyle(n));
   return styles;

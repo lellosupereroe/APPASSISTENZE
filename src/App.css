@@ -289,5 +289,6 @@ body.exporting .print-sheet .ol-scale-line { display: none; }
 .tables select.old-area { color: #b42318; font-style: italic; }
 .tables tr.no-zone td { background: #fff8e6; }
 .page-frame .credits { position: absolute; right: 0.6cqw; bottom: 0.4cqw; font-size: 0.6cqw; color: #333; background: rgba(255,255,255,0.7); padding: 0 0.3cqw; }
-.sheet-panel .text-size { display: block; }
-.sheet-panel .text-size input[type=range] { width: 100%; }
+.sheet-panel .text-mm label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.sheet-panel .text-mm .mm-input { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.sheet-panel .text-mm input { width: 64px; text-align: right; }

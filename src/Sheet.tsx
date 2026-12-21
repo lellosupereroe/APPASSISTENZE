@@ -1,9 +1,10 @@
-import { BASEMAP_CREDITS, DEFAULT_PAGE, DEFAULT_TEXT, defaultSheet, useStore } from './store';
+import { BASEMAP_CREDITS, DEFAULT_PAGE, defaultSheet, useStore } from './store';
+import { boxScale as boxScaleFor, DEFAULT_TEXT_MM, textMmOf } from './textSize';
 import { defaultLabelPos, groupCorners, sameName, zoneTitle } from './geom';
 import { useEffect, useState } from 'react';
-import { FRAME_MM, mapApi, mapMm, PAPER_MM, PAPERS, resolutionFor, SCALES, scaleOf, SHEET_REF_WIDTH } from './mapApi';
+import { FRAME_MM, mapApi, mapMm, PAPER_MM, PAPERS, resolutionFor, SCALES, scaleOf } from './mapApi';
 import type { PrintPage } from './exportPages';
-import type { Coord, Corner, Paper, Project, TextSizes } from './types';
+import type { Coord, Corner, Paper, Project, TextMm } from './types';
 
 const CORNERS: [Corner, string][] = [
   ['tl', 'In alto a sinistra'],
@@ -67,16 +68,16 @@ function useCurrentScale(paper: Paper) {
 }
 
 /** Riquadri di una tavola: loghi + info assistenza, titolo dell'area. */
-export function SheetBoxes({ zoneId }: { zoneId: string | null }) {
+export function SheetBoxes({ zoneId, paper }: { zoneId: string | null; paper: Paper }) {
   const project = useStore((s) => s.project);
   const sheet = project.sheet ?? defaultSheet();
   const page = { ...DEFAULT_PAGE, ...sheet.pages[pageKey(zoneId)] };
   const zone = project.zones.find((z) => z.id === zoneId);
   const hasInfo = sheet.logos.length > 0 || sheet.infoTitle || sheet.infoText || sheet.warning;
-  const boxScale = { ...DEFAULT_TEXT, ...sheet.text }.boxes;
+  const boxScale = boxScaleFor(textMmOf(sheet).boxes, paper);
   // Ingrandisce il riquadro restando attaccato al suo angolo.
   const scaled = (corner: Corner) => ({
-    transform: boxScale === 1 ? undefined : `scale(${boxScale})`,
+    transform: Math.abs(boxScale - 1) < 0.005 ? undefined : `scale(${boxScale})`,
     transformOrigin: `${corner[0] === 't' ? 'top' : 'bottom'} ${corner[1] === 'l' ? 'left' : 'right'}`,
   });
   return (
@@ -109,7 +110,7 @@ export function SheetBoxes({ zoneId }: { zoneId: string | null }) {
 /** Riquadri sopra la mappa nell'anteprima tavola. */
 export function SheetOverlay() {
   const sv = useStore((s) => s.sheetView);
-  return sv ? <SheetBoxes zoneId={sv.zoneId} /> : null;
+  return sv ? <SheetBoxes zoneId={sv.zoneId} paper={sv.paper} /> : null;
 }
 
 /** Scala grafica in millimetri di carta, con una lunghezza "tonda" (1, 2, 5, 10, 20, 50… m). */
@@ -148,7 +149,7 @@ export function PrintPages({ pages, paper }: { pages: PrintPage[]; paper: Paper 
         <div key={i} className="print-page" style={{ width: `${w}mm`, height: `${h}mm` }}>
           <div className="page-frame" style={{ inset: `${FRAME_MM}mm` }}>
             <img className="page-map" src={p.image} alt="" />
-            <SheetBoxes zoneId={p.zoneId} />
+            <SheetBoxes zoneId={p.zoneId} paper={paper} />
             <ScaleBar metersPerMm={p.metersPerMm} scale={p.scale} widthMm={mapMm(paper)[0]} />
             {basemap !== 'none' && <div className="credits">{BASEMAP_CREDITS[basemap]}</div>}
           </div>
@@ -317,7 +318,7 @@ export function SheetPanel({ onPrint, onPrintAll }: { onPrint: () => void; onPri
         </button>
       </div>
 
-      <TextSizePanel paper={sv.paper} />
+      <TextSizePanel />
 
       <h4>Testi e loghi (uguali in tutte le tavole)</h4>
       <div className="logo-list">
@@ -351,38 +352,43 @@ export function SheetPanel({ onPrint, onPrintAll }: { onPrint: () => void; onPri
   );
 }
 
-const TEXT_ROWS: [keyof TextSizes, string, number][] = [
-  // [chiave, nome, misura base in px a foglio di riferimento]
-  ['groups', 'Piazzole (numeri e misure)', 14],
-  ['zones', 'Etichette “AREA” (complessivo)', 12],
-  ['notes', 'Scritte dei disegni', 16],
-  ['boxes', 'Riquadro info e titolo area', 0],
+const TEXT_ROWS: [keyof TextMm, string][] = [
+  ['groups', 'Piazzole: numeri di gara e codici'],
+  ['zones', 'Etichette “AREA” (complessivo)'],
+  ['notes', 'Scritte dei disegni (predefinita)'],
+  ['boxes', 'Titolo dell\'area (il riquadro info segue)'],
 ];
 
-/** Dimensione dei testi: uguale in mappa, anteprima e stampa, per tutte le tavole. */
-function TextSizePanel({ paper }: { paper: Paper }) {
-  const saved = useStore((s) => s.project.sheet?.text);
-  const text = { ...DEFAULT_TEXT, ...saved };
+/** Altezza dei testi in mm sulla carta: uguale in mappa, anteprima e stampa, su ogni formato. */
+function TextSizePanel() {
+  const saved = useStore((s) => s.project.sheet?.textMm);
+  const mm = { ...DEFAULT_TEXT_MM, ...saved };
   const st = useStore.getState();
-  const set = (key: keyof TextSizes, v: number) => st.updateSheet({ text: { ...text, [key]: Math.round(v * 100) / 100 } });
-  // Altezza indicativa sulla carta: i testi seguono la larghezza del foglio.
-  const mmPerPx = mapMm(paper)[0] / SHEET_REF_WIDTH;
+  const set = (key: keyof TextMm, v: number) => {
+    if (!(v >= 0.5 && v <= 200)) return;
+    st.updateSheet({ textMm: { ...mm, [key]: Math.round(v * 10) / 10 } });
+  };
   return (
     <>
-      <h4>Dimensione testi (tutte le tavole)</h4>
-      {TEXT_ROWS.map(([key, label, base]) => (
-        <label key={key} className="text-size">
-          <span>
-            {label}: <b>{Math.round(text[key] * 100)}%</b>
-            {base > 0 && <span className="muted"> ≈ {(base * text[key] * mmPerPx * 0.72).toFixed(1)} mm in {paper}</span>}
-          </span>
-          <input type="range" min={0.4} max={3} step={0.05} value={text[key]} onChange={(e) => set(key, Number(e.target.value))} />
-        </label>
-      ))}
-      <button className="small" onClick={() => st.updateSheet({ text: { ...DEFAULT_TEXT } })}>
-        Testi a 100%
+      <h4>Altezza dei testi in stampa (mm)</h4>
+      <div className="text-mm">
+        {TEXT_ROWS.map(([key, label]) => (
+          <label key={key}>
+            <span>{label}</span>
+            <span className="mm-input">
+              <input type="number" min={0.5} max={200} step={0.5} value={mm[key]} onChange={(e) => set(key, parseFloat(e.target.value))} />
+              mm
+            </span>
+          </label>
+        ))}
+      </div>
+      <button className="small" onClick={() => st.updateSheet({ textMm: { ...DEFAULT_TEXT_MM } })}>
+        Valori iniziali
       </button>
-      <p className="muted">I testi crescono insieme al foglio: in A0 sono grandi come in A3 rispetto alla carta. Se in A0 li vuoi più piccoli, abbassali qui.</p>
+      <p className="muted">
+        È l\'altezza delle lettere maiuscole e dei numeri sul foglio stampato, uguale in A4 come in A0. Le misure delle piazzole
+        sono un po\' più piccole dei numeri. Ogni scritta disegnata può avere la sua altezza (selezionala sulla mappa).
+      </p>
     </>
   );
 }

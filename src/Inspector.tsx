@@ -1,3 +1,4 @@
+import { noteTextMm, textMmOf } from './textSize';
 import { useStore, groupNumbers, NOTE_NAMES } from './store';
 import { formatM, polygonArea } from './geom';
 import { placeGroup, zoomToGroup } from './actions';
@@ -109,11 +110,29 @@ export default function Inspector() {
               <input type="color" value={n.color} onChange={(e) => up({ color: e.target.value })} />
             </label>
           )}
-          <label>
-            {sizeLabel}
-            <input type="number" step={n.kind === 'arrow' ? 0.5 : 1} min={0.5} value={n.size} onChange={(e) => parseFloat(e.target.value) > 0 && up({ size: parseFloat(e.target.value) })} />
-          </label>
+          {hasText ? (
+            <label>
+              Altezza testo (mm)
+              <input
+                type="number"
+                step={0.5}
+                min={0.5}
+                value={noteTextMm(n, textMmOf(project.sheet).notes)}
+                onChange={(e) => parseFloat(e.target.value) > 0 && up({ textMm: parseFloat(e.target.value) })}
+              />
+            </label>
+          ) : (
+            <label>
+              {sizeLabel}
+              <input type="number" step={n.kind === 'arrow' ? 0.5 : 1} min={0.5} value={n.size} onChange={(e) => parseFloat(e.target.value) > 0 && up({ size: parseFloat(e.target.value) })} />
+            </label>
+          )}
         </div>
+        {hasText && n.textMm !== undefined && (
+          <button className="small" onClick={() => up({ textMm: undefined })}>
+            Usa l'altezza predefinita ({textMmOf(project.sheet).notes} mm)
+          </button>
+        )}
         <label className="check-row">
           <input type="checkbox" checked={!!n.overviewOnly} onChange={(e) => up({ overviewOnly: e.target.checked })} /> Solo nella tavola complessiva
         </label>

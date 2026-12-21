@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { rectCorners, sameName, zoneAt } from './geom';
-import type { Group, LabelMode, Note, NoteKind, Paper, Placement, Project, Selection, SheetPage, SheetSettings, TextSizes, Vehicle, Zone } from './types';
+import type { Group, LabelMode, Note, NoteKind, Paper, Placement, Project, Selection, SheetPage, SheetSettings, Vehicle, Zone } from './types';
 
 /** Mappa web di sfondo: nessuna, OpenStreetMap o foto satellitare. */
 export type Basemap = 'none' | 'osm' | 'sat';
@@ -14,8 +14,6 @@ export const BASEMAP_CREDITS: Record<Exclude<Basemap, 'none'>, string> = {
 export const ZONE_COLORS = ['#e8730c', '#1f7a1f', '#1f6fd1', '#c81fc8', '#4b2a9a', '#0aa39b', '#b8860b'];
 
 export const DEFAULT_PAGE: SheetPage = { info: 'tr', title: 'bl' };
-
-export const DEFAULT_TEXT: TextSizes = { groups: 1, zones: 1, notes: 1, boxes: 1 };
 
 export function defaultSheet(): SheetSettings {
   return { logos: [], infoTitle: 'INFO ASSISTENZA', infoText: '', warning: '', pages: {} };

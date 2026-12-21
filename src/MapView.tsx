@@ -30,10 +30,11 @@ import 'ol/ol.css';
 import { useStore, groupNumbers, newId, nextLetter, NOTE_DEFAULTS, ZONE_COLORS } from './store';
 import { noteStyle, roadStyle, type NoteCtx } from './noteStyles';
 import { centroid, defaultLabelPos, findProblems, formatM, groupCorners, nearestOnPolygon, rectCorners, snapPlacement, zoneTitle, type Problems } from './geom';
-import type { Coord, Group, LabelMode, Note, NoteKind, Project, Selection, TextSizes } from './types';
+import type { Coord, Group, LabelMode, Note, NoteKind, Paper, Project, Selection } from './types';
 import { mapApi, scaleOf } from './mapApi';
 import { analyzePhoto, fullResThreshold, photoPreview } from './photoPreview';
-import { BASEMAP_CREDITS, DEFAULT_TEXT, type Basemap } from './store';
+import { BASEMAP_CREDITS, type Basemap } from './store';
+import { textMmOf, textMultiplier } from './textSize';
 
 export type MapMode = 'select' | 'draw-zone' | `draw-${NoteKind}`;
 
@@ -92,8 +93,10 @@ interface StyleCtx {
   problems: Problems;
   /** Fattore dei testi (1 a schermo, maggiore in anteprima/stampa). */
   k: number;
-  /** Moltiplicatori della dimensione dei testi. */
-  t: TextSizes;
+  /** Moltiplicatori della dimensione dei testi (dai mm scelti). */
+  t: { groups: number; zones: number };
+  notesMm: number;
+  paper: Paper;
   /** Mostra le etichette "AREA X" (no nelle tavole di una singola zona). */
   showZoneLabels: boolean;
 }
@@ -168,8 +171,8 @@ function groupStyle(g: Group, ctx: StyleCtx): Style[] {
         styles.push(
           new Style({
             geometry: new Point(p),
-            image: new Circle({ radius: 11 * tk, fill: new Fill({ color: '#fff' }), stroke: new Stroke({ color: '#d00000', width: 1.2 * k }) }),
-            text: new Text({ text: n, font: font(11, tk), fill: new Fill({ color: '#d00000' }) }),
+            image: new Circle({ radius: 13 * tk, fill: new Fill({ color: '#fff' }), stroke: new Stroke({ color: '#d00000', width: 1.2 * k }) }),
+            text: new Text({ text: n, font: font(14, tk), fill: new Fill({ color: '#d00000' }) }),
           }),
         );
       });
@@ -248,13 +251,15 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
   const showZoneLabels = !sheetView || sheetView.zoneId === null;
   const problems = useMemo(() => findProblems(project.groups, project.zones), [project.groups, project.zones]);
 
-  const t = { ...DEFAULT_TEXT, ...project.sheet?.text };
-  const ctxRef = useRef<StyleCtx>({ project, labelMode, selection, problems, k: textScale, t, showZoneLabels });
-  ctxRef.current = { project, labelMode, selection, problems, k: textScale, t, showZoneLabels };
+  const paper: Paper = sheetView?.paper ?? 'A3';
+  const mm = textMmOf(project.sheet);
+  const t = { groups: textMultiplier('groups', mm.groups, paper), zones: textMultiplier('zones', mm.zones, paper) };
+  const ctxRef = useRef<StyleCtx>({ project, labelMode, selection, problems, k: textScale, t, notesMm: mm.notes, paper, showZoneLabels });
+  ctxRef.current = { project, labelMode, selection, problems, k: textScale, t, notesMm: mm.notes, paper, showZoneLabels };
 
   const noteCtx = (): NoteCtx => {
     const c = ctxRef.current;
-    return { k: c.k, tk: c.k * c.t.notes, selectedId: c.selection?.kind === 'note' ? c.selection.id : null, hideOverviewOnly: !c.showZoneLabels };
+    return { k: c.k, notesMm: c.notesMm, paper: c.paper, selectedId: c.selection?.kind === 'note' ? c.selection.id : null, hideOverviewOnly: !c.showZoneLabels };
   };
   const findNote = (f: FeatureLike): Note | undefined => (ctxRef.current.project.notes ?? []).find((n) => n.id === f.get('noteId'));
 
@@ -603,7 +608,7 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
     layers.labelLayer.changed();
     layers.noteLayer.changed();
     layers.roadLayer.changed();
-  }, [labelMode, selection, problems, project.vehicles, project.sheet?.text, textScale, showZoneLabels, layers]);
+  }, [labelMode, selection, problems, project.vehicles, project.sheet?.textMm, sheetView?.paper, textScale, showZoneLabels, layers]);
 
   // Disegno di una nuova zona o di un disegno libero.
   useEffect(() => {

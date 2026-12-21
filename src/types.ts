@@ -35,6 +35,8 @@ export interface Note {
   size: number;
   /** Mostra solo nella tavola complessiva. */
   overviewOnly?: boolean;
+  /** Altezza della scritta in mm; assente = quella predefinita per i disegni. */
+  textMm?: number;
 }
 
 /** Impaginazione di una tavola (complessivo o singola zona). */
@@ -55,18 +57,19 @@ export interface SheetSettings {
   warning: string;
   /** Chiave: id della zona, oppure "all" per il complessivo. */
   pages: Record<string, SheetPage>;
-  /** Dimensione dei testi (1 = normale), uguale in mappa e stampe. */
-  text?: TextSizes;
+  /** Altezza dei testi in mm sulla carta, uguale su ogni formato. */
+  textMm?: TextMm;
 }
 
-export interface TextSizes {
-  /** Numeri, codici e misure delle piazzole. */
+/** Altezza delle maiuscole e dei numeri, in mm sulla carta stampata. */
+export interface TextMm {
+  /** Numeri di gara e codici delle piazzole (le misure sono un po' più piccole). */
   groups: number;
   /** Etichette "AREA X" nel complessivo. */
   zones: number;
-  /** Scritte di etichette, fumetti e simboli disegnati. */
+  /** Scritte di etichette, fumetti e simboli disegnati (predefinita). */
   notes: number;
-  /** Riquadro info con loghi e titolo dell'area. */
+  /** Titolo dell'area; il riquadro info cresce in proporzione. */
   boxes: number;
 }
 

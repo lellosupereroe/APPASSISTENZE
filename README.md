@@ -52,7 +52,7 @@ Poi apri http://localhost:5173 nel browser.
    - sposta e zooma la mappa per l'inquadratura, che viene ricordata per ogni tavola;
    - scegli in quale angolo mettere il riquadro info e il titolo dell'area;
    - carica i loghi e scrivi contatti e avviso (uguali in tutte le tavole);
-   - **Dimensione testi**: cursori per i testi delle piazzole, le etichette “AREA”, le scritte dei disegni e i riquadri info/titolo (dal 40% al 300%), validi per mappa, anteprima e stampe. I testi crescono col foglio: in A0 sono proporzionati come in A3; accanto a ogni cursore c'è l'altezza indicativa in mm sul formato scelto.
+   - **Altezza dei testi in stampa (mm)**: per i numeri/codici delle piazzole, le etichette “AREA”, le scritte dei disegni e il titolo dell'area (il riquadro info segue). È l'altezza delle maiuscole e dei numeri sulla carta, uguale su ogni formato. Ogni scritta disegnata può avere la sua altezza in mm (selezionala sulla mappa).
    - **Scala**: libera (decide lo zoom) oppure fissa, es. 1:500, scelta dall'elenco o scritta in “Altra scala”. Con la scala fissa sposti la mappa senza cambiare zoom; se zoomi a mano la tavola torna libera. Ogni tavola ricorda la sua.
    - Ogni tavola ha la cornice nera a 5 mm dal bordo del foglio con i segni di piega al centro dei lati, la scala grafica e la scritta “Scala 1:…”.
    - **Stampa questa** stampa esattamente la tavola che vedi.
