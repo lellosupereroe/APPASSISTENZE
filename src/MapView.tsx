@@ -4,6 +4,7 @@ import View from 'ol/View';
 import Feature from 'ol/Feature';
 import Polygon from 'ol/geom/Polygon';
 import Point from 'ol/geom/Point';
+import LineString from 'ol/geom/LineString';
 import MultiPoint from 'ol/geom/MultiPoint';
 import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
@@ -20,18 +21,30 @@ import { get as getProjection, Projection } from 'ol/proj';
 import type { FeatureLike } from 'ol/Feature';
 import 'ol/ol.css';
 
-import { useStore, groupNumbers, newId, nextLetter, ZONE_COLORS } from './store';
+import { useStore, groupNumbers, newId, nextLetter, NOTE_DEFAULTS, ZONE_COLORS } from './store';
+import { noteStyle, roadStyle, type NoteCtx } from './noteStyles';
 import { centroid, defaultLabelPos, findProblems, formatM, groupCorners, nearestOnPolygon, zoneTitle, type Problems } from './geom';
-import type { Coord, Group, LabelMode, Project, Selection } from './types';
+import type { Coord, Group, LabelMode, Note, NoteKind, Project, Selection } from './types';
 import { mapApi } from './mapApi';
 
-export type MapMode = 'select' | 'draw-zone';
+export type MapMode = 'select' | 'draw-zone' | `draw-${NoteKind}`;
 
 interface Props {
   tiffFile: File | null;
   mode: MapMode;
   onModeChange: (m: MapMode) => void;
   onMessage: (msg: string) => void;
+}
+
+/** Coordinate di un punto o di una linea. */
+function featureCoords(f: Feature | FeatureLike): Coord[] {
+  const g = f.getGeometry();
+  if (g instanceof Point) {
+    const c = g.getCoordinates();
+    return [[c[0], c[1]]];
+  }
+  if (g instanceof LineString) return g.getCoordinates().map((c) => [c[0], c[1]] as Coord);
+  return [];
 }
 
 /** Proiezione locale in metri, usata finché non si carica una foto GeoTIFF. */
@@ -215,27 +228,51 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
   const ctxRef = useRef<StyleCtx>({ project, labelMode, selection, problems, k: textScale, showZoneLabels });
   ctxRef.current = { project, labelMode, selection, problems, k: textScale, showZoneLabels };
 
+  const noteCtx = (): NoteCtx => {
+    const c = ctxRef.current;
+    return { k: c.k, selectedId: c.selection?.kind === 'note' ? c.selection.id : null, hideOverviewOnly: !c.showZoneLabels };
+  };
+  const findNote = (f: FeatureLike): Note | undefined => (ctxRef.current.project.notes ?? []).find((n) => n.id === f.get('noteId'));
+
   const [layers] = useState(() => {
     const zoneSource = new VectorSource();
     const groupSource = new VectorSource();
     const labelSource = new VectorSource();
+    const noteSource = new VectorSource();
     return {
+      noteSource,
+      noteLayer: new VectorLayer({
+        source: noteSource,
+        style: (f, res) => {
+          const n = findNote(f);
+          return n ? noteStyle(n, res, noteCtx()) : [];
+        },
+        zIndex: 4,
+      }),
+      roadLayer: new VectorLayer({
+        source: noteSource,
+        style: (f, res) => {
+          const n = findNote(f);
+          return n ? roadStyle(n, res, noteCtx()) : [];
+        },
+        zIndex: 1,
+      }),
       zoneSource,
       groupSource,
       labelSource,
-      labelLayer: new VectorLayer({ source: labelSource, style: (f, res) => zoneLabelStyle(f, res, ctxRef.current), zIndex: 3 }),
-      zoneLayer: new VectorLayer({ source: zoneSource, style: (f) => zoneStyle(f, ctxRef.current), zIndex: 1 }),
+      labelLayer: new VectorLayer({ source: labelSource, style: (f, res) => zoneLabelStyle(f, res, ctxRef.current), zIndex: 5 }),
+      zoneLayer: new VectorLayer({ source: zoneSource, style: (f) => zoneStyle(f, ctxRef.current), zIndex: 2 }),
       groupLayer: new VectorLayer({
         source: groupSource,
         style: (f) => {
           const g = ctxRef.current.project.groups.find((x) => x.code === f.get('code'));
           return g ? groupStyle(g, ctxRef.current) : [];
         },
-        zIndex: 2,
+        zIndex: 3,
         declutter: false,
       }),
       photoLayer: null as WebGLTileLayer | null,
-      zoneModifyFeatures: new Collection<Feature>(),
+      modifyFeatures: new Collection<Feature>(),
     };
   });
   const mapRef = useRef<OlMap | null>(null);
@@ -245,7 +282,7 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
     const st = useStore.getState();
     const map = new OlMap({
       target: targetRef.current!,
-      layers: [layers.zoneLayer, layers.groupLayer, layers.labelLayer],
+      layers: [layers.roadLayer, layers.zoneLayer, layers.groupLayer, layers.noteLayer, layers.labelLayer],
       view: new View({ projection: projectionFor(st.project.crs), center: [0, 0], resolution: 0.5 }),
       controls: defaultControls({ rotate: false }).extend([new ScaleLine({ units: 'metric', bar: true, steps: 4, text: true, minWidth: 140 })]),
     });
@@ -265,7 +302,7 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
 
     // Clic: selezione.
     map.on('click', (e) => {
-      if ((map.get('mode') as MapMode) === 'draw-zone') return;
+      if ((map.get('mode') as MapMode) !== 'select') return;
       let sel: Selection = null;
       map.forEachFeatureAtPixel(
         e.pixel,
@@ -274,8 +311,16 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
             sel = { kind: 'zone', id: f.get('zoneId') };
             return true;
           }
+          if (layer === layers.noteLayer && findNote(f)?.kind !== 'road') {
+            sel = { kind: 'note', id: f.get('noteId') };
+            return true;
+          }
           if (layer === layers.groupLayer) {
             sel = { kind: 'group', code: f.get('code') };
+            return true;
+          }
+          if (layer === layers.roadLayer && findNote(f)?.kind === 'road' && sel?.kind !== 'group') {
+            sel = { kind: 'note', id: f.get('noteId') };
             return true;
           }
           if (layer === layers.zoneLayer && !sel) sel = { kind: 'zone', id: f.get('zoneId') };
@@ -303,6 +348,22 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
     });
     map.addInteraction(translate);
 
+    // Trascinamento dei disegni liberi (solo quello selezionato, per non spostarli per sbaglio).
+    const moveNote = new Translate({
+      layers: [layers.noteLayer, layers.roadLayer],
+      hitTolerance: 4,
+      filter: (f) => {
+        const sel = useStore.getState().selection;
+        return sel?.kind === 'note' && sel.id === f.get('noteId');
+      },
+    });
+    moveNote.on('translateend', (e) => {
+      const f = e.features.item(0);
+      if (!f) return;
+      useStore.getState().updateNote(f.get('noteId'), { coords: featureCoords(f) });
+    });
+    map.addInteraction(moveNote);
+
     // Trascinamento etichette "AREA X".
     const moveLabel = new Translate({ layers: [layers.labelLayer], hitTolerance: 6 });
     moveLabel.on('translateend', (e) => {
@@ -323,11 +384,15 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
       s.updatePage(s.sheetView.zoneId ?? 'all', { extent: [e[0], e[1], e[2], e[3]] });
     });
 
-    // Modifica vertici della zona selezionata.
-    const modify = new Modify({ features: layers.zoneModifyFeatures });
+    // Modifica vertici della zona o del disegno selezionato.
+    const modify = new Modify({ features: layers.modifyFeatures });
     modify.on('modifyend', (e) => {
       const f = e.features.item(0);
       if (!f) return;
+      if (f.get('noteId')) {
+        useStore.getState().updateNote(f.get('noteId'), { coords: featureCoords(f) });
+        return;
+      }
       const ring = (f.getGeometry() as Polygon).getCoordinates()[0] as Coord[];
       useStore.getState().updateZone(f.get('zoneId'), { coords: ring.slice(0, -1) });
     });
@@ -407,12 +472,20 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
   // Sincronizza le geometrie con i dati.
   useEffect(() => {
     layers.zoneSource.clear();
-    layers.zoneModifyFeatures.clear();
+    layers.modifyFeatures.clear();
+    layers.noteSource.clear();
+    for (const n of project.notes ?? []) {
+      if (!n.coords.length) continue;
+      const geom = n.coords.length === 1 ? new Point(n.coords[0]) : new LineString(n.coords);
+      const f = new Feature({ geometry: geom, noteId: n.id });
+      layers.noteSource.addFeature(f);
+      if (selection?.kind === 'note' && selection.id === n.id) layers.modifyFeatures.push(f);
+    }
     for (const z of project.zones) {
       if (z.coords.length < 3) continue;
       const f = new Feature({ geometry: new Polygon([[...z.coords, z.coords[0]]]), zoneId: z.id });
       layers.zoneSource.addFeature(f);
-      if (selection?.kind === 'zone' && selection.id === z.id) layers.zoneModifyFeatures.push(f);
+      if (selection?.kind === 'zone' && selection.id === z.id) layers.modifyFeatures.push(f);
     }
     layers.labelSource.clear();
     for (const z of project.zones) {
@@ -425,34 +498,52 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
       if (!c) continue;
       layers.groupSource.addFeature(new Feature({ geometry: new Polygon([[...c, c[0]]]), code: g.code }));
     }
-  }, [project.zones, project.groups, selection, layers]);
+  }, [project.zones, project.groups, project.notes, selection, layers]);
 
   useEffect(() => {
     layers.groupLayer.changed();
     layers.zoneLayer.changed();
     layers.labelLayer.changed();
+    layers.noteLayer.changed();
+    layers.roadLayer.changed();
   }, [labelMode, selection, problems, project.vehicles, textScale, showZoneLabels, layers]);
 
-  // Disegno nuova zona.
+  // Disegno di una nuova zona o di un disegno libero.
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     map.set('mode', mode);
-    if (mode !== 'draw-zone') return;
-    const draw = new Draw({ type: 'Polygon', source: new VectorSource() });
-    draw.on('drawend', (e) => {
-      const ring = (e.feature.getGeometry() as Polygon).getCoordinates()[0] as Coord[];
-      const st = useStore.getState();
-      let typed: string | null = null;
-      try {
-        typed = window.prompt('Nome della zona (es. ROSALPINA):', '');
-      } catch {
-        // Alcuni ambienti (anteprime) bloccano prompt(): si usa un nome provvisorio.
-      }
-      const name = (typed ?? '').trim().toUpperCase() || `ZONA ${st.project.zones.length + 1}`;
-      st.addZone({ id: newId(), name, letter: nextLetter(st.project.zones), color: ZONE_COLORS[st.project.zones.length % ZONE_COLORS.length], coords: ring.slice(0, -1) });
-      onModeChange('select');
-    });
+    if (mode === 'select') return;
+    let draw: Draw;
+    if (mode === 'draw-zone') {
+      draw = new Draw({ type: 'Polygon', source: new VectorSource() });
+      draw.on('drawend', (e) => {
+        const ring = (e.feature.getGeometry() as Polygon).getCoordinates()[0] as Coord[];
+        const st = useStore.getState();
+        let typed: string | null = null;
+        try {
+          typed = window.prompt('Nome della zona (es. ROSALPINA):', '');
+        } catch {
+          // Alcuni ambienti (anteprime) bloccano prompt(): si usa un nome provvisorio.
+        }
+        const name = (typed ?? '').trim().toUpperCase() || `ZONA ${st.project.zones.length + 1}`;
+        st.addZone({ id: newId(), name, letter: nextLetter(st.project.zones), color: ZONE_COLORS[st.project.zones.length % ZONE_COLORS.length], coords: ring.slice(0, -1) });
+        onModeChange('select');
+      });
+    } else {
+      const kind = mode.slice('draw-'.length) as NoteKind;
+      const isPoint = kind === 'label' || kind === 'co';
+      draw = new Draw({
+        type: isPoint ? 'Point' : 'LineString',
+        maxPoints: kind === 'callout' ? 2 : undefined,
+        source: new VectorSource(),
+      });
+      draw.on('drawend', (e) => {
+        const st = useStore.getState();
+        st.addNote({ id: newId(), kind, coords: featureCoords(e.feature), ...NOTE_DEFAULTS[kind] });
+        onModeChange('select');
+      });
+    }
     map.addInteraction(draw);
     return () => {
       map.removeInteraction(draw);

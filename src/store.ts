@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { Group, LabelMode, Paper, Placement, Project, Selection, SheetPage, SheetSettings, Vehicle, Zone } from './types';
+import type { Group, LabelMode, Note, NoteKind, Paper, Placement, Project, Selection, SheetPage, SheetSettings, Vehicle, Zone } from './types';
 
 export const ZONE_COLORS = ['#e8730c', '#1f7a1f', '#1f6fd1', '#c81fc8', '#4b2a9a', '#0aa39b', '#b8860b'];
 
@@ -37,6 +37,9 @@ interface State {
   textScale: number;
   setTextScale: (k: number) => void;
   updateSheet: (patch: Partial<SheetSettings>) => void;
+  addNote: (n: Note) => void;
+  updateNote: (id: string, patch: Partial<Note>) => void;
+  deleteNote: (id: string) => void;
   updatePage: (key: string, patch: Partial<SheetPage>) => void;
   setProject: (p: Project) => void;
   rename: (name: string) => void;
@@ -72,6 +75,10 @@ export const useStore = create<State>()(
       setSheetView: (sheetView) => set({ sheetView, selection: null }),
       textScale: 1,
       setTextScale: (textScale) => set({ textScale }),
+      addNote: (n) => set((s) => ({ ...mapProject(s, (p) => ({ notes: [...(p.notes ?? []), n] })), selection: { kind: 'note', id: n.id } })),
+      updateNote: (id, patch) =>
+        set((s) => mapProject(s, (p) => ({ notes: (p.notes ?? []).map((n) => (n.id === id ? { ...n, ...patch } : n)) }))),
+      deleteNote: (id) => set((s) => ({ ...mapProject(s, (p) => ({ notes: (p.notes ?? []).filter((n) => n.id !== id) })), selection: null })),
       updateSheet: (patch) => set((s) => mapProject(s, (p) => ({ sheet: { ...(p.sheet ?? defaultSheet()), ...patch } }))),
       updatePage: (key, patch) =>
         set((s) =>
@@ -150,3 +157,20 @@ export function nextLetter(zones: Zone[]): string {
   }
   return '';
 }
+
+/** Valori iniziali di un nuovo disegno. */
+export const NOTE_DEFAULTS: Record<NoteKind, Pick<Note, 'text' | 'color' | 'size'>> = {
+  arrow: { text: '', color: '#e00000', size: 3 },
+  road: { text: '', color: '#8f8f8f', size: 5 },
+  label: { text: 'TESTO', color: '#111111', size: 16 },
+  callout: { text: 'TESTO', color: '#1f6fd1', size: 16 },
+  co: { text: 'C.O.', color: '#d81e1e', size: 14 },
+};
+
+export const NOTE_NAMES: Record<NoteKind, string> = {
+  arrow: 'Freccia',
+  road: 'Strada',
+  label: 'Etichetta',
+  callout: 'Etichetta con freccia',
+  co: 'Controllo orario',
+};

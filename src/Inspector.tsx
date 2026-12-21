@@ -1,4 +1,4 @@
-import { useStore, groupNumbers } from './store';
+import { useStore, groupNumbers, NOTE_NAMES } from './store';
 import { formatM, polygonArea } from './geom';
 import { placeGroup, zoomToGroup } from './actions';
 
@@ -87,6 +87,46 @@ export default function Inspector() {
     );
   }
 
+  if (selection?.kind === 'note') {
+    const n = (project.notes ?? []).find((x) => x.id === selection.id);
+    if (!n) return null;
+    const up = (patch: Parameters<typeof st.updateNote>[1]) => st.updateNote(n.id, patch);
+    const hasText = n.kind === 'label' || n.kind === 'callout' || n.kind === 'co';
+    const sizeLabel = n.kind === 'road' ? 'Larghezza (m)' : n.kind === 'arrow' ? 'Spessore' : 'Dimensione testo';
+    return (
+      <aside className="inspector">
+        <h3>{NOTE_NAMES[n.kind]}</h3>
+        {hasText && (
+          <label>
+            Testo (Invio per andare a capo)
+            <textarea rows={3} autoFocus value={n.text} onChange={(e) => up({ text: e.target.value })} />
+          </label>
+        )}
+        <div className="row">
+          {n.kind !== 'label' && (
+            <label>
+              Colore
+              <input type="color" value={n.color} onChange={(e) => up({ color: e.target.value })} />
+            </label>
+          )}
+          <label>
+            {sizeLabel}
+            <input type="number" step={n.kind === 'arrow' ? 0.5 : 1} min={0.5} value={n.size} onChange={(e) => parseFloat(e.target.value) > 0 && up({ size: parseFloat(e.target.value) })} />
+          </label>
+        </div>
+        <label className="check-row">
+          <input type="checkbox" checked={!!n.overviewOnly} onChange={(e) => up({ overviewOnly: e.target.checked })} /> Solo nella tavola complessiva
+        </label>
+        <p className="muted">
+          Trascinalo per spostarlo; trascina i punti bianchi per modificarne la forma. <kbd>Canc</kbd> lo elimina.
+        </p>
+        <button className="danger small" onClick={() => st.deleteNote(n.id)}>
+          Elimina
+        </button>
+      </aside>
+    );
+  }
+
   if (selection?.kind === 'zone') {
     const z = project.zones.find((x) => x.id === selection.id);
     if (!z) return null;
@@ -130,6 +170,7 @@ export default function Inspector() {
         <li>Disegna le zone: clic sui vertici, doppio clic per chiudere.</li>
         <li>Importa l'Excel delle assistenze (oppure carica l'esempio).</li>
         <li>Nella tabella Gruppi premi “Posiziona”, poi trascina la piazzola.</li>
+        <li>Con “Disegna…” aggiungi frecce, strade, etichette e simboli.</li>
         <li>Stampa le tavole in versione Dimensioni o Numeri.</li>
       </ol>
       <h4>Tasti con piazzola selezionata</h4>

@@ -15,6 +15,28 @@ export interface Zone {
 
 export type Corner = 'tl' | 'tr' | 'bl' | 'br';
 
+/**
+ * Disegno libero sopra la mappa:
+ * - arrow: freccia del senso di marcia (linea con pallino all'inizio e punta alla fine)
+ * - road: strada (linea grigia larga in metri)
+ * - label: etichetta di testo
+ * - callout: etichetta con becco che punta a un punto (coords = [etichetta, punta])
+ * - co: simbolo controllo orario, con testo sotto
+ */
+export type NoteKind = 'arrow' | 'road' | 'label' | 'callout' | 'co';
+
+export interface Note {
+  id: string;
+  kind: NoteKind;
+  coords: Coord[];
+  text: string;
+  color: string;
+  /** Strada: larghezza in metri. Freccia: spessore in px. Etichetta: dimensione del testo in px. */
+  size: number;
+  /** Mostra solo nella tavola complessiva. */
+  overviewOnly?: boolean;
+}
+
 /** Impaginazione di una tavola (complessivo o singola zona). */
 export interface SheetPage {
   info: Corner;
@@ -98,7 +120,8 @@ export interface Project {
   groups: Group[];
   vehicles: Vehicle[];
   sheet?: SheetSettings;
+  notes?: Note[];
 }
 
-export type Selection = { kind: 'group'; code: string } | { kind: 'zone'; id: string } | null;
+export type Selection = { kind: 'group'; code: string } | { kind: 'zone'; id: string } | { kind: 'note'; id: string } | null;
 export type LabelMode = 'dim' | 'num';

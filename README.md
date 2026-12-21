@@ -50,6 +50,12 @@ Poi apri http://localhost:5173 nel browser.
    - **Stampa / PDF** stampa esattamente quello che vedi. Per il PDF scegli "Salva come PDF" con margini "Nessuno".
 7. Ogni zona ha una **lettera** (AREA A, AREA B…). Nel complessivo l'etichetta con il becco colorato si trascina col mouse.
 8. **+ Jolly** aggiunge una piazzola di riserva blu, non assegnata: nel riepilogo zone sono contate a parte.
+9. **✎ Disegna…** aggiunge disegni liberi sopra la mappa:
+   - **Freccia senso di marcia:** clic sui punti, doppio clic dove va la punta.
+   - **Strada:** linea grigia, larghezza in metri.
+   - **Etichetta** ed **Etichetta con freccia** (primo clic sul riquadro, secondo dove punta).
+   - **Controllo orario (C.O.)** con testo sotto.
+   - Per modificare un disegno selezionalo con un clic: poi lo trascini, ne sposti i punti bianchi, cambi testo, colore e misura nel pannello. `Canc` lo elimina. "Solo nella tavola complessiva" lo nasconde nelle tavole delle singole aree.
 
 Il progetto si salva da solo nel browser. **Salva** scarica un file `.json` con zone, piazzole e dati, e **Apri…** lo riapre. La foto non è inclusa nel file e va ricaricata.
 

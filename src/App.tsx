@@ -18,6 +18,16 @@ function download(name: string, content: string) {
   URL.revokeObjectURL(a.href);
 }
 
+const DRAW_HINTS: Record<MapMode, string> = {
+  select: '',
+  'draw-zone': 'Zona: clic sui vertici, doppio clic per chiudere.',
+  'draw-arrow': 'Freccia: clic sui punti del percorso, doppio clic sull’ultimo (dove va la punta).',
+  'draw-road': 'Strada: clic sui punti, doppio clic per finire. La larghezza si cambia dopo, in metri.',
+  'draw-label': 'Etichetta: clic dove metterla, poi scrivi il testo nel pannello a destra.',
+  'draw-callout': 'Etichetta con freccia: primo clic dove va il riquadro, secondo clic dove punta.',
+  'draw-co': 'Controllo orario: clic dove metterlo.',
+};
+
 export default function App() {
   const project = useStore((s) => s.project);
   const labelMode = useStore((s) => s.labelMode);
@@ -51,6 +61,11 @@ export default function App() {
       if (e.key === 'Escape') {
         s.select(null);
         setMode('select');
+        return;
+      }
+      if (s.selection?.kind === 'note' && (e.key === 'Delete' || e.key === 'Backspace')) {
+        s.deleteNote(s.selection.id);
+        e.preventDefault();
         return;
       }
       if (s.selection?.kind !== 'group') return;
@@ -161,9 +176,20 @@ export default function App() {
         </div>
         {view === 'mappa' && (
           <div className="group">
-            <button className={mode === 'draw-zone' ? 'active' : ''} onClick={() => setMode(mode === 'draw-zone' ? 'select' : 'draw-zone')}>
-              {mode === 'draw-zone' ? 'Annulla zona' : 'Disegna zona'}
-            </button>
+            <select
+              className={mode !== 'select' ? 'draw-select active' : 'draw-select'}
+              value={mode}
+              onChange={(e) => setMode(e.target.value as MapMode)}
+              title="Disegna sulla mappa"
+            >
+              <option value="select">✎ Disegna…</option>
+              <option value="draw-zone">Zona (area assistenza)</option>
+              <option value="draw-arrow">Freccia senso di marcia</option>
+              <option value="draw-road">Strada</option>
+              <option value="draw-label">Etichetta</option>
+              <option value="draw-callout">Etichetta con freccia</option>
+              <option value="draw-co">Controllo orario (C.O.)</option>
+            </select>
             <div className="seg">
               <button className={labelMode === 'dim' ? 'active' : ''} onClick={() => st.setLabelMode('dim')}>
                 Dimensioni
@@ -191,6 +217,11 @@ export default function App() {
         )}
       </header>
 
+      {mode !== 'select' && (
+        <div className="message info">
+          {DRAW_HINTS[mode]} <span className="muted">Esc per annullare.</span>
+        </div>
+      )}
       {message && (
         <div className="message" onClick={() => setMessage('')}>
           {message} <span className="muted">(clic per chiudere)</span>

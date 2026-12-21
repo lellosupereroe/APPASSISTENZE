@@ -21,6 +21,7 @@ export function sheetCoords(project: Project, zoneId: string | null): Coord[] {
   return [
     ...project.zones.flatMap((z) => (z.coords.length >= 3 ? [...z.coords, z.labelPos ?? defaultLabelPos(z)] : [])),
     ...project.groups.flatMap((g) => groupCorners(g) ?? []),
+    ...(project.notes ?? []).filter((n) => n.kind !== 'road').flatMap((n) => n.coords),
   ];
 }
 

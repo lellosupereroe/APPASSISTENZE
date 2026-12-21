@@ -17,6 +17,10 @@
 .toolbar .group { display: flex; gap: 4px; align-items: center; padding-left: 10px; border-left: 1px solid #3e4c59; }
 .toolbar .project-name { width: 170px; background: #323f4b; color: #fff; border-color: #3e4c59; }
 .toolbar .seg { display: flex; }
+.toolbar .draw-select { font-size: 13px; padding: 4px 6px; border-radius: 4px; background: #f5f7fa; }
+.toolbar .draw-select.active { background: #1a4bff; color: #fff; border-color: #1a4bff; }
+.inspector label.check-row { flex-direction: row; align-items: center; gap: 6px; color: #1f2933; font-size: 13px; }
+.inspector label.check-row input { width: auto; }
 .toolbar .seg button { border-radius: 0; }
 .toolbar .seg button:first-child { border-radius: 4px 0 0 4px; }
 .toolbar .seg button:last-child { border-radius: 0 4px 4px 0; }
