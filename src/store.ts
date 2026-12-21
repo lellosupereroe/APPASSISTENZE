@@ -3,6 +3,14 @@ import { persist } from 'zustand/middleware';
 import { rectCorners, sameName, zoneAt } from './geom';
 import type { Group, LabelMode, Note, NoteKind, Paper, Placement, Project, Selection, SheetPage, SheetSettings, Vehicle, Zone } from './types';
 
+/** Mappa web di sfondo: nessuna, OpenStreetMap o foto satellitare. */
+export type Basemap = 'none' | 'osm' | 'sat';
+
+export const BASEMAP_CREDITS: Record<Exclude<Basemap, 'none'>, string> = {
+  osm: '© OpenStreetMap contributors',
+  sat: 'Foto satellitare © Esri, Maxar, Earthstar Geographics',
+};
+
 export const ZONE_COLORS = ['#e8730c', '#1f7a1f', '#1f6fd1', '#c81fc8', '#4b2a9a', '#0aa39b', '#b8860b'];
 
 export const DEFAULT_PAGE: SheetPage = { info: 'tr', title: 'bl' };
@@ -31,6 +39,9 @@ interface State {
   view: 'mappa' | 'tabelle';
   setView: (v: 'mappa' | 'tabelle') => void;
   photoOpacity: number;
+  /** Mappa web di sfondo. */
+  basemap: Basemap;
+  setBasemap: (b: Basemap) => void;
   /** Aggancio magnetico tra piazzole attivo. */
   snap: boolean;
   setSnap: (v: boolean) => void;
@@ -75,6 +86,8 @@ export const useStore = create<State>()(
       view: 'mappa',
       setView: (view) => set({ view }),
       photoOpacity: 0.6,
+      basemap: 'none',
+      setBasemap: (basemap) => set({ basemap }),
       snap: true,
       setSnap: (snap) => set({ snap }),
       sheetView: null,
@@ -154,7 +167,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'appassistenze-progetto',
-      partialize: (s) => ({ project: s.project, labelMode: s.labelMode, photoOpacity: s.photoOpacity, view: s.view, snap: s.snap }),
+      partialize: (s) => ({ project: s.project, labelMode: s.labelMode, photoOpacity: s.photoOpacity, view: s.view, snap: s.snap, basemap: s.basemap }),
     },
   ),
 );

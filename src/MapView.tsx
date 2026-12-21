@@ -10,6 +10,12 @@ import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
 import WebGLTileLayer from 'ol/layer/WebGLTile';
 import GeoTIFF from 'ol/source/GeoTIFF';
+import LayerGroup from 'ol/layer/Group';
+import ImageLayer from 'ol/layer/Image';
+import ImageStatic from 'ol/source/ImageStatic';
+import TileLayer from 'ol/layer/Tile';
+import OSM from 'ol/source/OSM';
+import XYZ from 'ol/source/XYZ';
 import Draw from 'ol/interaction/Draw';
 import Translate from 'ol/interaction/Translate';
 import Modify from 'ol/interaction/Modify';
@@ -17,7 +23,7 @@ import Collection from 'ol/Collection';
 import ScaleLine from 'ol/control/ScaleLine';
 import { defaults as defaultControls } from 'ol/control/defaults';
 import { Circle, Fill, Stroke, Style, Text } from 'ol/style';
-import { get as getProjection, Projection } from 'ol/proj';
+import { get as getProjection, getTransformFromProjections, Projection } from 'ol/proj';
 import type { FeatureLike } from 'ol/Feature';
 import 'ol/ol.css';
 
@@ -26,6 +32,8 @@ import { noteStyle, roadStyle, type NoteCtx } from './noteStyles';
 import { centroid, defaultLabelPos, findProblems, formatM, groupCorners, nearestOnPolygon, rectCorners, snapPlacement, zoneTitle, type Problems } from './geom';
 import type { Coord, Group, LabelMode, Note, NoteKind, Project, Selection } from './types';
 import { mapApi, scaleOf } from './mapApi';
+import { analyzePhoto, fullResThreshold, photoPreview } from './photoPreview';
+import { BASEMAP_CREDITS, type Basemap } from './store';
 
 export type MapMode = 'select' | 'draw-zone' | `draw-${NoteKind}`;
 
@@ -45,6 +53,17 @@ function featureCoords(f: Feature | FeatureLike): Coord[] {
   }
   if (g instanceof LineString) return g.getCoordinates().map((c) => [c[0], c[1]] as Coord);
   return [];
+}
+
+function basemapSource(b: Exclude<Basemap, 'none'>) {
+  // crossOrigin: le immagini devono poter finire nel PDF delle tavole.
+  if (b === 'osm') return new OSM({ crossOrigin: 'anonymous' });
+  return new XYZ({
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    crossOrigin: 'anonymous',
+    maxZoom: 19,
+    attributions: BASEMAP_CREDITS.sat,
+  });
 }
 
 /** Proiezione locale in metri, usata finché non si carica una foto GeoTIFF. */
@@ -271,7 +290,8 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
         zIndex: 3,
         declutter: false,
       }),
-      photoLayer: null as WebGLTileLayer | null,
+      photoLayer: null as LayerGroup | null,
+      basemapLayer: null as TileLayer | null,
       modifyFeatures: new Collection<Feature>(),
     };
   });
@@ -431,11 +451,12 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
     const map = mapRef.current;
     if (!map || !tiffFile) return;
     const source = new GeoTIFF({ sources: [{ blob: tiffFile }], convertToRGB: 'auto', normalize: true });
-    const layer = new WebGLTileLayer({ source, opacity: useStore.getState().photoOpacity, zIndex: 0 });
+    const full = new WebGLTileLayer({ source });
+    // Gruppo foto: foto vera (da vicino) + eventuale anteprima ridotta (da lontano).
+    const layer = new LayerGroup({ layers: [full], opacity: useStore.getState().photoOpacity, zIndex: 0 });
     let cancelled = false;
-    source
-      .getView()
-      .then((opts) => {
+    Promise.all([source.getView(), analyzePhoto(tiffFile).catch(() => null)])
+      .then(([opts, info]) => {
         if (cancelled) return;
         const proj = getProjection(opts.projection as Projection | string) as Projection;
         const code = proj.getCode();
@@ -454,6 +475,29 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
         if (layers.photoLayer) map.removeLayer(layers.photoLayer);
         layers.photoLayer = layer;
         map.getLayers().insertAt(0, layer);
+        if (info?.needsPreview) {
+          // Foto pesante senza piramidi: da lontano si mostra un'anteprima ridotta, preparata una volta sola.
+          const threshold = fullResThreshold(info);
+          full.setMaxResolution(threshold);
+          const t0 = Date.now();
+          photoPreview(
+            tiffFile,
+            info,
+            (f) => onMessage(`Preparo l'anteprima della foto (${info.width}×${info.height} px, solo la prima volta)… ${Math.round(f * 100)}%`),
+            () => cancelled,
+          )
+            .then((blob) => {
+              if (!blob || cancelled) return;
+              const url = URL.createObjectURL(blob);
+              const preview = new ImageLayer({
+                source: new ImageStatic({ url, imageExtent: info.extent, projection: proj }),
+                minResolution: threshold,
+              });
+              layer.getLayers().insertAt(0, preview);
+              if (Date.now() - t0 > 1500) onMessage('Foto pronta. La prossima volta che apri questa foto si vedrà subito.');
+            })
+            .catch((err: unknown) => onMessage(`Anteprima della foto non riuscita: ${err instanceof Error ? err.message : String(err)}. La foto si vede solo da vicino.`));
+        }
         if (!hasGeom && opts.extent) view.fit(opts.extent);
         else {
           const coords: Coord[] = [...st.project.zones.flatMap((z) => z.coords), ...st.project.groups.flatMap((g) => groupCorners(g) ?? [])];
@@ -469,6 +513,32 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
       cancelled = true;
     };
   }, [tiffFile, layers, onMessage]);
+
+  // Mappa web di sfondo (sotto la foto). Va rifatta quando cambia la proiezione della vista.
+  const basemap = useStore((s) => s.basemap);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const apply = () => {
+      if (layers.basemapLayer) map.removeLayer(layers.basemapLayer);
+      layers.basemapLayer = null;
+      if (basemap === 'none') return;
+      const proj = map.getView().getProjection();
+      if (!getTransformFromProjections(proj, getProjection('EPSG:3857')!)) {
+        onMessage(
+          proj.getCode() === 'LOCALE-METRI'
+            ? 'Mappa di sfondo: serve un progetto in coordinate reali. Carica prima la foto GeoTIFF (basta una volta, poi il progetto le ricorda).'
+            : `Mappa di sfondo non disponibile per il sistema di coordinate ${proj.getCode()}.`,
+        );
+        return;
+      }
+      layers.basemapLayer = new TileLayer({ source: basemapSource(basemap), zIndex: -1 });
+      map.addLayer(layers.basemapLayer);
+    };
+    apply();
+    map.on('change:view', apply);
+    return () => map.un('change:view', apply);
+  }, [basemap, layers, onMessage]);
 
   // Progetto aperto/nuovo senza foto: allinea la proiezione della vista e inquadra le geometrie.
   useEffect(() => {

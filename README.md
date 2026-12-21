@@ -32,6 +32,9 @@ Poi apri http://localhost:5173 nel browser.
 ## Come si usa
 
 1. **Foto GeoTIFF…**: carica la foto aerea georeferenziata, meglio se in coordinate metriche (es. UTM 32N / ETRS89).
+   - **Foto pesanti:** se l'ortofoto è grande e senza piramidi (versioni ridotte interne), la prima volta l'app prepara un'anteprima leggera (barra di avanzamento; per una foto 20000×20000 px circa mezzo minuto). L'anteprima resta salvata nel browser: le volte dopo la foto si vede subito. Da vicino si usa sempre la foto vera, a piena risoluzione.
+   - Per non aspettare nemmeno la prima volta: in QGIS *Raster → Varie → Costruisci piramidi* (formato interno) oppure esporta la foto come *COG* (Cloud Optimized GeoTIFF).
+   - **Sfondo web:** OpenStreetMap o foto satellitare sotto la foto aerea (serve internet). Funziona quando il progetto è in coordinate reali, cioè dopo aver caricato la foto almeno una volta. Nelle tavole stampate compare la nota del fornitore della mappa.
 2. **Disegna zona**: clic sui vertici, doppio clic per chiudere, poi scrivi il nome (es. ROSALPINA).
 3. **Importa Excel…**: legge il foglio con le colonne `GRP` e `Dimensione piazzola` (lo stesso formato usato finora).
    - Le vetture con lo stesso GRP diventano un gruppo con una sola piazzola.
@@ -77,7 +80,9 @@ Il file Excel delle iscrizioni contiene nomi e telefoni: **non va messo nel repo
 | `src/store.ts` | Stato dell'app (zustand), salvato nel browser |
 | `src/geom.ts` | Geometria: rettangoli ruotati, sovrapposizioni, aree |
 | `src/excel.ts` | Importazione ed esportazione Excel (SheetJS) |
-| `src/MapView.tsx` | Mappa OpenLayers: foto GeoTIFF, zone, piazzole, etichette |
+| `src/MapView.tsx` | Mappa OpenLayers: foto GeoTIFF, sfondo web, zone, piazzole, etichette |
+| `src/photoPreview.ts` | Anteprima ridotta delle foto pesanti, salvata nel browser |
+| `src/projections.ts` | Sistemi di coordinate italiani (UTM, ETRS89, RDN2008, Gauss-Boaga) |
 | `src/Tables.tsx` | Tabelle Gruppi / Vetture / Zone |
 | `src/Inspector.tsx` | Pannello proprietà dell'elemento selezionato |
 | `src/mapApi.ts` | Zoom, misure carta, cornice e scala |

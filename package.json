@@ -11,7 +11,9 @@
     "build:html": "tsc -b && vite build --mode singlefile && node -e \"require('fs').renameSync('dist-html/index.html','AppAssistenze.html')\""
   },
   "dependencies": {
+    "geotiff": "^3.1.0-beta.0",
     "ol": "^10.11.0",
+    "proj4": "^2.23.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "xlsx": "^0.18.5",

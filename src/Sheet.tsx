@@ -1,4 +1,4 @@
-import { DEFAULT_PAGE, defaultSheet, useStore } from './store';
+import { BASEMAP_CREDITS, DEFAULT_PAGE, defaultSheet, useStore } from './store';
 import { defaultLabelPos, groupCorners, sameName, zoneTitle } from './geom';
 import { useEffect, useState } from 'react';
 import { FRAME_MM, mapApi, mapMm, PAPER_MM, resolutionFor, SCALES, scaleOf } from './mapApi';
@@ -134,6 +134,7 @@ function ScaleBar({ metersPerMm, scale }: { metersPerMm: number; scale?: number 
 /** Pagine pronte per la stampa (visibili solo nella stampa). */
 export function PrintPages({ pages, paper }: { pages: PrintPage[]; paper: Paper }) {
   const [w, h] = PAPER_MM[paper];
+  const basemap = useStore((s) => s.basemap);
   return (
     <div className="print-pages">
       {pages.map((p, i) => (
@@ -142,6 +143,7 @@ export function PrintPages({ pages, paper }: { pages: PrintPage[]; paper: Paper 
             <img className="page-map" src={p.image} alt="" />
             <SheetBoxes zoneId={p.zoneId} />
             <ScaleBar metersPerMm={p.metersPerMm} scale={p.scale} />
+            {basemap !== 'none' && <div className="credits">{BASEMAP_CREDITS[basemap]}</div>}
           </div>
           <span className="fold top" style={{ height: `${FRAME_MM}mm` }} />
           <span className="fold bottom" style={{ height: `${FRAME_MM}mm` }} />

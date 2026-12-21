@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import MapView, { type MapMode } from './MapView';
 import Tables from './Tables';
 import Inspector from './Inspector';
-import { emptyProject, useStore } from './store';
+import { emptyProject, useStore, type Basemap } from './store';
 import { exportExcel, importExcel } from './excel';
 import { FRAME_MM, mapApi, mapMm, PAPER_MM, SHEET_REF_WIDTH } from './mapApi';
 import { framePage, pageKey, PrintPages, SheetOverlay, SheetPanel } from './Sheet';
@@ -34,6 +34,7 @@ export default function App() {
   const labelMode = useStore((s) => s.labelMode);
   const photoOpacity = useStore((s) => s.photoOpacity);
   const snap = useStore((s) => s.snap);
+  const basemap = useStore((s) => s.basemap);
   const view = useStore((s) => s.view);
   const st = useStore.getState();
   const [tiffFile, setTiffFile] = useState<File | null>(null);
@@ -244,6 +245,16 @@ export default function App() {
             >
               🧲 Magnete {snap ? 'sì' : 'no'}
             </button>
+            <select
+              className="draw-select"
+              value={basemap}
+              title="Mappa dal web sotto la foto (serve internet)"
+              onChange={(e) => st.setBasemap(e.target.value as Basemap)}
+            >
+              <option value="none">Sfondo web: no</option>
+              <option value="osm">Sfondo: OpenStreetMap</option>
+              <option value="sat">Sfondo: satellite</option>
+            </select>
             <label className="opacity" title="Trasparenza della foto">
               Foto
               <input type="range" min={0} max={1} step={0.05} value={photoOpacity} onChange={(e) => st.setPhotoOpacity(parseFloat(e.target.value))} />
