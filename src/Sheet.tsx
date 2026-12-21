@@ -1,6 +1,7 @@
 import { DEFAULT_PAGE, defaultSheet, useStore } from './store';
 import { defaultLabelPos, groupCorners, sameName, zoneTitle } from './geom';
-import { mapApi } from './mapApi';
+import { mapApi, PAPER_MM } from './mapApi';
+import type { PrintPage } from './exportPages';
 import type { Coord, Corner, Paper, Project } from './types';
 
 const CORNERS: [Corner, string][] = [
@@ -25,14 +26,12 @@ export function sheetCoords(project: Project, zoneId: string | null): Coord[] {
   ];
 }
 
-/** Riquadri disegnati sopra la mappa nella tavola: loghi + info assistenza, titolo dell'area. */
-export function SheetOverlay() {
-  const sv = useStore((s) => s.sheetView);
+/** Riquadri di una tavola: loghi + info assistenza, titolo dell'area. */
+export function SheetBoxes({ zoneId }: { zoneId: string | null }) {
   const project = useStore((s) => s.project);
-  if (!sv) return null;
   const sheet = project.sheet ?? defaultSheet();
-  const page = { ...DEFAULT_PAGE, ...sheet.pages[pageKey(sv.zoneId)] };
-  const zone = project.zones.find((z) => z.id === sv.zoneId);
+  const page = { ...DEFAULT_PAGE, ...sheet.pages[pageKey(zoneId)] };
+  const zone = project.zones.find((z) => z.id === zoneId);
   const hasInfo = sheet.logos.length > 0 || sheet.infoTitle || sheet.infoText || sheet.warning;
   return (
     <>
@@ -61,8 +60,53 @@ export function SheetOverlay() {
   );
 }
 
+/** Riquadri sopra la mappa nell'anteprima tavola. */
+export function SheetOverlay() {
+  const sv = useStore((s) => s.sheetView);
+  return sv ? <SheetBoxes zoneId={sv.zoneId} /> : null;
+}
+
+/** Scala grafica in millimetri di carta, con una lunghezza "tonda" (1, 2, 5, 10, 20, 50… m). */
+function ScaleBar({ metersPerMm }: { metersPerMm: number }) {
+  const target = 60 * metersPerMm;
+  const pow = Math.pow(10, Math.floor(Math.log10(target)));
+  const nice = [1, 2, 5, 10].map((f) => f * pow).filter((v) => v <= target).pop() ?? pow;
+  const mm = nice / metersPerMm;
+  const fmt = (v: number) => `${Math.round(v * 100) / 100} m`;
+  return (
+    <div className="scale-bar" style={{ width: `${mm}mm` }}>
+      <div className="bars">
+        {[0, 1, 2, 3].map((i) => (
+          <span key={i} className={i % 2 ? 'dark' : ''} />
+        ))}
+      </div>
+      <div className="labels">
+        <span>0</span>
+        <span>{fmt(nice / 2)}</span>
+        <span>{fmt(nice)}</span>
+      </div>
+    </div>
+  );
+}
+
+/** Pagine pronte per la stampa (visibili solo nella stampa). */
+export function PrintPages({ pages, paper }: { pages: PrintPage[]; paper: Paper }) {
+  const [w, h] = PAPER_MM[paper];
+  return (
+    <div className="print-pages">
+      {pages.map((p, i) => (
+        <div key={i} className="print-page" style={{ width: `${w}mm`, height: `${h}mm` }}>
+          <img className="page-map" src={p.image} alt="" />
+          <SheetBoxes zoneId={p.zoneId} />
+          <ScaleBar metersPerMm={p.metersPerMm} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Pannello laterale dell'anteprima tavola. */
-export function SheetPanel({ onPrint }: { onPrint: () => void }) {
+export function SheetPanel({ onPrint, onPrintAll }: { onPrint: () => void; onPrintAll: (both: boolean) => void }) {
   const sv = useStore((s) => s.sheetView);
   const project = useStore((s) => s.project);
   const labelMode = useStore((s) => s.labelMode);
@@ -144,8 +188,18 @@ export function SheetPanel({ onPrint }: { onPrint: () => void }) {
       <p className="muted">Sposta e zooma la mappa per scegliere l'inquadratura: viene ricordata per ogni tavola.</p>
       <div className="buttons">
         <button onClick={() => mapApi.fit(sheetCoords(project, sv.zoneId), 60)}>Reinquadra</button>
-        <button className="primary" onClick={onPrint}>
-          Stampa / PDF
+        <button onClick={onPrint}>Stampa questa</button>
+      </div>
+      <h4>Tutte le tavole in un PDF</h4>
+      <p className="muted">
+        Complessivo + {project.zones.length} aree, ognuna con la sua inquadratura. Controlla prima ogni tavola qui sopra.
+      </p>
+      <div className="buttons">
+        <button className="primary" onClick={() => onPrintAll(false)}>
+          Tutte ({labelMode === 'num' ? 'Numeri' : 'Dimensioni'})
+        </button>
+        <button onClick={() => onPrintAll(true)} title="Prima tutte in versione Numeri, poi tutte in versione Dimensioni">
+          Numeri + Dimensioni
         </button>
       </div>
 

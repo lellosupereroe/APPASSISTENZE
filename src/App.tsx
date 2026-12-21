@@ -5,9 +5,10 @@ import Inspector from './Inspector';
 import { emptyProject, useStore } from './store';
 import { exportExcel, importExcel } from './excel';
 import { mapApi, PAPER_MM, SHEET_REF_WIDTH } from './mapApi';
-import { pageKey, SheetOverlay, SheetPanel, sheetCoords } from './Sheet';
+import { pageKey, PrintPages, SheetOverlay, SheetPanel, sheetCoords } from './Sheet';
+import { renderPages, type PrintPage } from './exportPages';
 import { sampleProject } from './sample';
-import type { Project } from './types';
+import type { LabelMode, Paper, Project } from './types';
 import './App.css';
 
 function download(name: string, content: string) {
@@ -40,6 +41,8 @@ export default function App() {
   const sheetView = useStore((s) => s.sheetView);
   const [sheetSize, setSheetSize] = useState<[number, number] | null>(null);
   const areaRef = useRef<HTMLDivElement>(null);
+  const [printPages, setPrintPages] = useState<{ pages: PrintPage[]; paper: Paper } | null>(null);
+  const [progress, setProgress] = useState<string | null>(null);
 
   const tiffInput = useRef<HTMLInputElement>(null);
   const excelInput = useRef<HTMLInputElement>(null);
@@ -115,7 +118,7 @@ export default function App() {
   // Quando cambia la misura del foglio o la tavola scelta: aggiorna testi e inquadratura.
   const sheetKey = sheetView ? pageKey(sheetView.zoneId) : null;
   useEffect(() => {
-    if (!sheetSize || !sheetKey || document.body.classList.contains('printing')) return;
+    if (!sheetSize || !sheetKey || document.body.classList.contains('printing') || document.body.classList.contains('exporting')) return;
     useStore.getState().setTextScale(sheetSize[0] / SHEET_REF_WIDTH);
     const map = mapApi.map;
     if (!map) return;
@@ -126,6 +129,34 @@ export default function App() {
     else mapApi.fit(sheetCoords(s.project, s.sheetView?.zoneId ?? null), 60, 0);
   }, [sheetSize, sheetKey]);
 
+  const printAll = async (both: boolean) => {
+    if (!sheetView) return;
+    const s = useStore.getState();
+    const zones = [...s.project.zones].filter((z) => z.coords.length >= 3).sort((a, b) => (a.letter ?? '~').localeCompare(b.letter ?? '~'));
+    const ids: (string | null)[] = [null, ...zones.map((z) => z.id)];
+    const modes: LabelMode[] = both ? ['num', 'dim'] : [s.labelMode];
+    const jobs = modes.flatMap((mode) => ids.map((zoneId) => ({ zoneId, mode })));
+    const paper = sheetView.paper;
+    const pages = await renderPages(jobs, paper, (d, t) => setProgress(`Preparo le tavole… ${d}/${t}`));
+    setProgress(null);
+    if (!pages.length) return;
+    setPrintPages({ pages, paper });
+    const [w, h] = PAPER_MM[paper];
+    const style = document.createElement('style');
+    style.textContent = `@page { size: ${w}mm ${h}mm; margin: 0; }`;
+    document.head.appendChild(style);
+    document.body.classList.add('printing-all');
+    const done = () => {
+      window.removeEventListener('afterprint', done);
+      document.body.classList.remove('printing-all');
+      style.remove();
+      setPrintPages(null);
+    };
+    window.addEventListener('afterprint', done);
+    // Aspetta che le immagini siano nel documento prima di aprire la stampa.
+    setTimeout(() => window.print(), 300);
+  };
+
   const startPrint = () => {
     if (!sheetView) return;
     st.select(null);
@@ -133,6 +164,9 @@ export default function App() {
   };
 
   return (
+    <>
+    {progress && <div className="progress-overlay">{progress}</div>}
+    {printPages && <PrintPages pages={printPages.pages} paper={printPages.paper} />}
     <div className={`app ${mode === 'draw-zone' ? 'drawing' : ''}`}>
       <header className="toolbar">
         <strong className="brand">AppAssistenze</strong>
@@ -243,7 +277,7 @@ export default function App() {
           <SheetOverlay />
         </div>
         </div>
-        {sheetView ? <SheetPanel onPrint={startPrint} /> : <Inspector />}
+        {sheetView ? <SheetPanel onPrint={startPrint} onPrintAll={printAll} /> : <Inspector />}
       </main>
       {(view === 'tabelle' || !sheetView) && <Tables full={view === 'tabelle'} />}
 
@@ -299,5 +333,6 @@ export default function App() {
         }}
       />
     </div>
+    </>
   );
 }

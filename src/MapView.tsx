@@ -377,7 +377,7 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
     // In anteprima tavola: ricorda l'inquadratura scelta per quella tavola.
     map.on('moveend', () => {
       const s = useStore.getState();
-      if (!s.sheetView || document.body.classList.contains('printing')) return;
+      if (!s.sheetView || document.body.classList.contains('printing') || document.body.classList.contains('exporting')) return;
       const size = map.getSize();
       if (!size) return;
       const e = map.getView().calculateExtent(size);

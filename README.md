@@ -47,7 +47,9 @@ Poi apri http://localhost:5173 nel browser.
    - sposta e zooma la mappa per l'inquadratura, che viene ricordata per ogni tavola;
    - scegli in quale angolo mettere il riquadro info e il titolo dell'area;
    - carica i loghi e scrivi contatti e avviso (uguali in tutte le tavole);
-   - **Stampa / PDF** stampa esattamente quello che vedi. Per il PDF scegli "Salva come PDF" con margini "Nessuno".
+   - **Stampa questa** stampa esattamente la tavola che vedi.
+   - **Tutte (Numeri/Dimensioni)** prepara in un colpo solo complessivo + tutte le aree, ognuna con la sua inquadratura, e apre un'unica stampa. **Numeri + Dimensioni** le fa in entrambe le versioni.
+   - Per il PDF scegli "Salva come PDF" con margini "Nessuno".
 7. Ogni zona ha una **lettera** (AREA A, AREA B…). Nel complessivo l'etichetta con il becco colorato si trascina col mouse.
 8. **+ Jolly** aggiunge una piazzola di riserva blu, non assegnata: nel riepilogo zone sono contate a parte.
 9. **✎ Disegna…** aggiunge disegni liberi sopra la mappa:
