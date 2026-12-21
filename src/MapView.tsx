@@ -18,6 +18,11 @@ import XYZ from 'ol/source/XYZ';
 import Draw from 'ol/interaction/Draw';
 import Translate from 'ol/interaction/Translate';
 import Modify from 'ol/interaction/Modify';
+import MouseWheelZoom from 'ol/interaction/MouseWheelZoom';
+import DoubleClickZoom from 'ol/interaction/DoubleClickZoom';
+import PinchZoom from 'ol/interaction/PinchZoom';
+import KeyboardZoom from 'ol/interaction/KeyboardZoom';
+import DragZoom from 'ol/interaction/DragZoom';
 import Collection from 'ol/Collection';
 import ScaleLine from 'ol/control/ScaleLine';
 import { defaults as defaultControls } from 'ol/control/defaults';
@@ -30,7 +35,7 @@ import { useStore, groupNumbers, newId, nextLetter, NOTE_DEFAULTS, ZONE_COLORS }
 import { noteStyle, roadStyle, type NoteCtx } from './noteStyles';
 import { centroid, defaultLabelPos, findProblems, formatM, groupCorners, nearestOnPolygon, rectCorners, snapPlacement, zoneTitle, type Problems } from './geom';
 import type { Coord, Group, LabelMode, Note, NoteKind, Paper, Placement, Project, Selection } from './types';
-import { mapApi, scaleOf } from './mapApi';
+import { mapApi, resolutionFor, scaleOf } from './mapApi';
 import { analyzePhoto, fullResThreshold, photoPreview } from './photoPreview';
 import { BASEMAP_CREDITS, type Basemap } from './store';
 import { textMmOf, textMultiplier } from './textSize';
@@ -465,9 +470,15 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
       if (!size) return;
       const e = map.getView().calculateExtent(size);
       const key = s.sheetView.zoneId ?? 'all';
-      const fixed = s.project.sheet?.pages[key]?.scale;
+      const page = s.project.sheet?.pages[key];
+      const fixed = page?.scale;
       const now = scaleOf(map.getView().getResolution() ?? 1, size[0], s.sheetView.paper);
-      // Se si zooma via da una scala fissa, la tavola torna "libera".
+      if (fixed && page?.scaleLocked && Math.abs(now - fixed) / fixed >= 0.01) {
+        // Scala bloccata: qualunque cambio di zoom viene annullato.
+        map.getView().setResolution(resolutionFor(fixed, size[0], s.sheetView.paper));
+        return;
+      }
+      // Se si zooma via da una scala fissa (non bloccata), la tavola torna "libera".
       const keep = fixed && Math.abs(now - fixed) / fixed < 0.01;
       s.updatePage(key, { extent: [e[0], e[1], e[2], e[3]], scale: keep ? fixed : undefined });
     });
@@ -638,6 +649,23 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
       layers.groupSource.addFeature(new Feature({ geometry: new Polygon([[...c, c[0]]]), code: g.code }));
     }
   }, [project.zones, project.groups, project.notes, layers]);
+
+  // Scala bloccata nella tavola in anteprima: zoom della mappa spento (si può solo spostare).
+  const zoomLocked = useStore((s) => {
+    const sv = s.sheetView;
+    const page = sv ? s.project.sheet?.pages[sv.zoneId ?? 'all'] : undefined;
+    return !!(page?.scale && page.scaleLocked);
+  });
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    map.getInteractions().forEach((i) => {
+      if (i instanceof MouseWheelZoom || i instanceof DoubleClickZoom || i instanceof PinchZoom || i instanceof KeyboardZoom || i instanceof DragZoom) {
+        i.setActive(!zoomLocked);
+      }
+    });
+    map.getTargetElement()?.classList.toggle('zoom-locked', zoomLocked);
+  }, [zoomLocked]);
 
   // Zona o disegno selezionato: i suoi vertici si possono modificare.
   useEffect(() => {

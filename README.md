@@ -54,6 +54,8 @@ Poi apri http://localhost:5173 nel browser.
    - scegli in quale angolo mettere il riquadro info e il titolo dell'area;
    - carica i loghi e scrivi contatti e avviso (uguali in tutte le tavole);
    - **Altezza dei testi in stampa (mm)**: per i numeri/codici delle piazzole, le etichette “AREA”, le scritte dei disegni e il titolo dell'area (il riquadro info segue). È l'altezza delle maiuscole e dei numeri sulla carta, uguale su ogni formato. Ogni scritta disegnata può avere la sua altezza in mm (selezionala sulla mappa).
+   - **Formato per tavola**: ogni tavola si ricorda il suo formato (A4…A0); “Tutte” stampa ciascuna sul suo formato, anche mescolati nello stesso PDF.
+   - **🔒 Blocca la scala**: con la scala bloccata lo zoom della mappa è spento (rotellina, doppio clic, +/−) e si può solo spostare l'inquadratura; “Ricentra” centra il contenuto senza cambiare scala.
    - **Scala**: libera (decide lo zoom) oppure fissa, es. 1:500, scelta dall'elenco o scritta in “Altra scala”. Con la scala fissa sposti la mappa senza cambiare zoom; se zoomi a mano la tavola torna libera. Ogni tavola ricorda la sua.
    - Ogni tavola ha la cornice nera a 5 mm dal bordo del foglio con i segni di piega al centro dei lati, la scala grafica e la scritta “Scala 1:…”.
    - **Stampa questa** stampa esattamente la tavola che vedi.

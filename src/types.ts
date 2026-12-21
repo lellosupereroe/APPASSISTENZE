@@ -47,6 +47,10 @@ export interface SheetPage {
   extent?: [number, number, number, number];
   /** Scala fissa della tavola (es. 500 = 1:500); assente = libera, decide lo zoom. */
   scale?: number;
+  /** Scala bloccata: lo zoom della mappa è disattivato finché non la si sblocca. */
+  scaleLocked?: boolean;
+  /** Formato di carta scelto per questa tavola (assente = A3). */
+  paper?: Paper;
 }
 
 /** Testi e loghi comuni a tutte le tavole. */

@@ -1,4 +1,4 @@
-import { BASEMAP_CREDITS, DEFAULT_PAGE, defaultSheet, useStore } from './store';
+import { BASEMAP_CREDITS, DEFAULT_PAGE, defaultSheet, useStore, type Basemap } from './store';
 import { boxScale as boxScaleFor, DEFAULT_TEXT_MM, textMmOf } from './textSize';
 import { defaultLabelPos, groupCorners, sameName, zoneTitle } from './geom';
 import { useEffect, useState } from 'react';
@@ -110,7 +110,18 @@ export function SheetBoxes({ zoneId, paper }: { zoneId: string | null; paper: Pa
 /** Riquadri sopra la mappa nell'anteprima tavola. */
 export function SheetOverlay() {
   const sv = useStore((s) => s.sheetView);
-  return sv ? <SheetBoxes zoneId={sv.zoneId} paper={sv.paper} /> : null;
+  const page = useStore((s) => (sv ? s.project.sheet?.pages[pageKey(sv.zoneId)] : undefined));
+  if (!sv) return null;
+  return (
+    <>
+      <SheetBoxes zoneId={sv.zoneId} paper={sv.paper} />
+      <div className="sheet-badge">
+        {sv.paper}
+        {page?.scale ? ` · 1:${page.scale.toLocaleString('it-IT')}` : ' · scala libera'}
+        {page?.scale && page.scaleLocked ? ' 🔒' : ''}
+      </div>
+    </>
+  );
 }
 
 /** Scala grafica in millimetri di carta, con una lunghezza "tonda" (1, 2, 5, 10, 20, 50… m). */
@@ -140,13 +151,22 @@ function ScaleBar({ metersPerMm, scale, widthMm }: { metersPerMm: number; scale?
 }
 
 /** Pagine pronte per la stampa (visibili solo nella stampa). */
-export function PrintPages({ pages, paper }: { pages: PrintPage[]; paper: Paper }) {
-  const [w, h] = PAPER_MM[paper];
+export function PrintPages({ pages }: { pages: PrintPage[] }) {
   const basemap = useStore((s) => s.basemap);
   return (
     <div className="print-pages">
       {pages.map((p, i) => (
-        <div key={i} className="print-page" style={{ width: `${w}mm`, height: `${h}mm` }}>
+        <PrintSheet key={i} p={p} basemap={basemap} />
+      ))}
+    </div>
+  );
+}
+
+function PrintSheet({ p, basemap }: { p: PrintPage; basemap: Basemap }) {
+  const paper = p.paper;
+  const [w, h] = PAPER_MM[paper];
+  return (
+        <div className="print-page" data-paper={paper} style={{ width: `${w}mm`, height: `${h}mm` }}>
           <div className="page-frame" style={{ inset: `${FRAME_MM}mm` }}>
             <img className="page-map" src={p.image} alt="" />
             <SheetBoxes zoneId={p.zoneId} paper={paper} />
@@ -158,8 +178,6 @@ export function PrintPages({ pages, paper }: { pages: PrintPage[]; paper: Paper 
           <span className="fold left" style={{ width: `${FRAME_MM}mm` }} />
           <span className="fold right" style={{ width: `${FRAME_MM}mm` }} />
         </div>
-      ))}
-    </div>
   );
 }
 
@@ -180,6 +198,7 @@ export function SheetPanel({ onPrint, onPrintAll }: { onPrint: () => void; onPri
     const size = map?.getSize();
     if (v && map && size) map.getView().setResolution(resolutionFor(v, size[0], sv.paper));
   };
+  const locked = !!(page.scale && page.scaleLocked);
   const [mw, mh] = mapMm(sv.paper);
   const sorted = [...project.zones].sort((a, b) => (a.letter ?? '~').localeCompare(b.letter ?? '~'));
 
@@ -204,11 +223,11 @@ export function SheetPanel({ onPrint, onPrintAll }: { onPrint: () => void; onPri
       <h3>Tavola</h3>
       <label>
         Quale tavola
-        <select value={sv.zoneId ?? ''} onChange={(e) => st.setSheetView({ ...sv, zoneId: e.target.value || null })}>
-          <option value="">Complessivo</option>
+        <select value={sv.zoneId ?? ''} onChange={(e) => st.openSheet(e.target.value || null)}>
+          <option value="">Complessivo — {sheet.pages.all?.paper ?? 'A3'}</option>
           {sorted.map((z) => (
             <option key={z.id} value={z.id}>
-              {zoneTitle(z).join(' ')} ({project.groups.filter((g) => g.pos && sameName(g.area, z.name)).length} piazzole)
+              {zoneTitle(z).join(' ')} ({project.groups.filter((g) => g.pos && sameName(g.area, z.name)).length} piazzole) — {sheet.pages[z.id]?.paper ?? 'A3'}
             </option>
           ))}
         </select>
@@ -223,7 +242,14 @@ export function SheetPanel({ onPrint, onPrintAll }: { onPrint: () => void; onPri
         </label>
         <label>
           Formato
-          <select value={sv.paper} onChange={(e) => st.setSheetView({ ...sv, paper: e.target.value as Paper })}>
+          <select
+            value={sv.paper}
+            onChange={(e) => {
+              const paper = e.target.value as Paper;
+              st.updatePage(key, { paper });
+              st.setSheetView({ ...sv, paper });
+            }}
+          >
             {PAPERS.map((p) => (
               <option key={p} value={p}>
                 {p} ({PAPER_MM[p][0]}×{PAPER_MM[p][1]} mm)
@@ -257,7 +283,11 @@ export function SheetPanel({ onPrint, onPrintAll }: { onPrint: () => void; onPri
       <div className="row">
         <label>
           Scala
-          <select value={page.scale ? String(page.scale) : ''} onChange={(e) => setScale(e.target.value ? Number(e.target.value) : undefined)}>
+          <select
+            value={page.scale ? String(page.scale) : ''}
+            disabled={locked}
+            onChange={(e) => setScale(e.target.value ? Number(e.target.value) : undefined)}
+          >
             <option value="">Libera{current ? ` (ora 1:${Math.round(current).toLocaleString('it-IT')})` : ''}</option>
             {[...new Set([...SCALES, ...(page.scale ? [page.scale] : [])])]
               .sort((a, b) => a - b)
@@ -275,6 +305,7 @@ export function SheetPanel({ onPrint, onPrintAll }: { onPrint: () => void; onPri
             min={50}
             step={50}
             placeholder="es. 600"
+            disabled={locked}
             key={page.scale ?? 'libera'}
             defaultValue={page.scale ?? ''}
             onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
@@ -285,23 +316,47 @@ export function SheetPanel({ onPrint, onPrintAll }: { onPrint: () => void; onPri
           />
         </label>
       </div>
+      <label className={`check-row lock-row ${locked ? 'on' : ''}`}>
+        <input
+          type="checkbox"
+          checked={locked}
+          onChange={(e) => {
+            if (!e.target.checked) return st.updatePage(key, { scaleLocked: false });
+            // Senza una scala scelta, blocca quella attuale arrotondata.
+            const v = page.scale ?? (current ? Math.max(50, Math.round(current / 10) * 10) : undefined);
+            if (!v) return;
+            setScale(v);
+            st.updatePage(key, { scale: v, scaleLocked: true });
+          }}
+        />
+        🔒 Blocca la scala {locked ? `(1:${page.scale!.toLocaleString('it-IT')})` : ''}
+      </label>
       {current && (
         <p className="muted">
           A questa scala la mappa copre {Math.round((current * mw) / 1000)} × {Math.round((current * mh) / 1000)} m (dentro la cornice).
         </p>
       )}
       <p className="muted">
-        Sposta la mappa per scegliere l'inquadratura: viene ricordata per ogni tavola. Con una scala fissa lo zoom resta bloccato
-        su quella; se zoomi a mano la tavola torna “libera”.
+        Sposta la mappa per scegliere l'inquadratura: viene ricordata per ogni tavola, insieme al formato e alla scala.
+        {locked
+          ? ' Scala bloccata: lo zoom è spento, puoi solo spostare la mappa. Togli il lucchetto per cambiarla.'
+          : ' Con una scala scelta, se zoomi a mano la tavola torna “libera”: bloccala col lucchetto per evitarlo.'}
       </p>
       <div className="buttons">
         <button
+          title={page.scale ? 'Centra il contenuto mantenendo la scala scelta' : 'Inquadra tutto il contenuto'}
           onClick={() => {
-            st.updatePage(key, { extent: undefined, scale: undefined });
-            mapApi.fit(sheetCoords(project, sv.zoneId), 60);
+            if (page.scale) {
+              // Con una scala scelta si ricentra soltanto.
+              st.updatePage(key, { extent: undefined });
+              framePage(sv.zoneId, sv.paper);
+            } else {
+              st.updatePage(key, { extent: undefined });
+              mapApi.fit(sheetCoords(project, sv.zoneId), 60);
+            }
           }}
         >
-          Reinquadra
+          {page.scale ? 'Ricentra' : 'Reinquadra'}
         </button>
         <button onClick={onPrint}>Stampa questa</button>
       </div>

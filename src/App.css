@@ -300,3 +300,7 @@ body.exporting .print-sheet .ol-scale-line { display: none; }
 .toolbar .backdrops-panel label { display: block; margin-bottom: 10px; }
 .toolbar .backdrops-panel input[type=range], .toolbar .backdrops-panel select { display: block; width: 100%; margin-top: 4px; }
 .toolbar .backdrops-panel .muted { margin: 0; font-size: 12px; }
+.sheet-badge { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); z-index: 6; background: rgba(31, 41, 51, 0.85); color: #fff; font-size: 12px; padding: 2px 10px; border-radius: 10px; pointer-events: none; }
+body.exporting .sheet-badge { display: none; }
+.zoom-locked .ol-zoom { display: none; }
+.sheet-panel .lock-row.on { color: #b42318; font-weight: 600; }

@@ -6,9 +6,9 @@ import { emptyProject, useStore, type Basemap } from './store';
 import { exportExcel, importExcel } from './excel';
 import { FRAME_MM, mapApi, mapMm, PAPER_MM, SHEET_REF_WIDTH } from './mapApi';
 import { framePage, pageKey, PrintPages, SheetOverlay, SheetPanel } from './Sheet';
-import { renderPages, type PrintPage } from './exportPages';
+import { renderPages, type PrintJob, type PrintPage } from './exportPages';
 import { sampleProject } from './sample';
-import type { LabelMode, Paper, Project } from './types';
+import type { LabelMode, Project } from './types';
 import './App.css';
 
 function download(name: string, content: string) {
@@ -44,7 +44,7 @@ export default function App() {
   const sheetView = useStore((s) => s.sheetView);
   const [sheetSize, setSheetSize] = useState<[number, number] | null>(null);
   const areaRef = useRef<HTMLDivElement>(null);
-  const [printPages, setPrintPages] = useState<{ pages: PrintPage[]; paper: Paper } | null>(null);
+  const [printPages, setPrintPages] = useState<PrintPage[] | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
 
   const tiffInput = useRef<HTMLInputElement>(null);
@@ -137,21 +137,25 @@ export default function App() {
     const zones = [...s.project.zones].filter((z) => z.coords.length >= 3).sort((a, b) => (a.letter ?? '~').localeCompare(b.letter ?? '~'));
     const ids: (string | null)[] = [null, ...zones.map((z) => z.id)];
     const modes: LabelMode[] = both ? ['num', 'dim'] : [s.labelMode];
-    printJobs(modes.flatMap((mode) => ids.map((zoneId) => ({ zoneId, mode }))));
+    const paperOf = (zoneId: string | null) => s.project.sheet?.pages[pageKey(zoneId)]?.paper ?? 'A3';
+    printJobs(modes.flatMap((mode) => ids.map((zoneId) => ({ zoneId, mode, paper: paperOf(zoneId) }))));
   };
 
   // Ogni stampa (una tavola o tutte) passa dalle stesse pagine: mappa dentro la cornice, riquadri, scala.
-  const printJobs = async (jobs: { zoneId: string | null; mode: LabelMode }[]) => {
+  const printJobs = async (jobs: PrintJob[]) => {
     if (!sheetView) return;
     st.select(null);
-    const paper = sheetView.paper;
-    const pages = await renderPages(jobs, paper, (d, t) => setProgress(`Preparo le tavole… ${d}/${t}`));
+    const pages = await renderPages(jobs, (d, t) => setProgress(`Preparo le tavole… ${d}/${t}`));
     setProgress(null);
     if (!pages.length) return;
-    setPrintPages({ pages, paper });
-    const [w, h] = PAPER_MM[paper];
+    setPrintPages(pages);
+    // Ogni tavola esce sul suo formato, anche mescolati nello stesso PDF (pagine con nome).
+    const papers = [...new Set(pages.map((p) => p.paper))];
+    const [w0, h0] = PAPER_MM[pages[0].paper];
     const style = document.createElement('style');
-    style.textContent = `@page { size: ${w}mm ${h}mm; margin: 0; }`;
+    style.textContent =
+      `@page { size: ${w0}mm ${h0}mm; margin: 0; }\n` +
+      papers.map((p) => `@page carta-${p} { size: ${PAPER_MM[p][0]}mm ${PAPER_MM[p][1]}mm; margin: 0; }\n.print-page[data-paper="${p}"] { page: carta-${p}; }`).join('\n');
     document.head.appendChild(style);
     document.body.classList.add('printing-all');
     const done = () => {
@@ -167,13 +171,13 @@ export default function App() {
 
   const startPrint = () => {
     if (!sheetView) return;
-    printJobs([{ zoneId: sheetView.zoneId, mode: useStore.getState().labelMode }]);
+    printJobs([{ zoneId: sheetView.zoneId, mode: useStore.getState().labelMode, paper: sheetView.paper }]);
   };
 
   return (
     <>
     {progress && <div className="progress-overlay">{progress}</div>}
-    {printPages && <PrintPages pages={printPages.pages} paper={printPages.paper} />}
+    {printPages && <PrintPages pages={printPages} />}
     <div className={`app ${mode === 'draw-zone' ? 'drawing' : ''}`}>
       <header className="toolbar">
         <strong className="brand">AppAssistenze</strong>
@@ -273,7 +277,7 @@ export default function App() {
             </details>
             <button
               className={sheetView ? 'active' : 'primary'}
-              onClick={() => st.setSheetView(sheetView ? null : { zoneId: null, paper: 'A3' })}
+              onClick={() => (sheetView ? st.setSheetView(null) : st.openSheet(null))}
             >
               {sheetView ? 'Chiudi tavola' : 'Tavola / Stampa…'}
             </button>

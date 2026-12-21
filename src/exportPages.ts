@@ -13,6 +13,14 @@ export interface PrintPage {
   metersPerMm: number;
   /** Scala fissa scelta per la tavola, se c'è. */
   scale?: number;
+  paper: Paper;
+}
+
+/** Una tavola da stampare, con il suo formato. */
+export interface PrintJob {
+  zoneId: string | null;
+  mode: LabelMode;
+  paper: Paper;
 }
 
 const MM_TO_PX = 96 / 25.4;
@@ -62,8 +70,7 @@ function snapshot(map: OlMap): string {
  * Alla fine rimette la mappa com'era.
  */
 export async function renderPages(
-  jobs: { zoneId: string | null; mode: LabelMode }[],
-  paper: Paper,
+  jobs: PrintJob[],
   onProgress: (done: number, total: number) => void,
 ): Promise<PrintPage[]> {
   const map = mapApi.map;
@@ -75,11 +82,7 @@ export async function renderPages(
   const center = view.getCenter();
   const res = view.getResolution();
 
-  const [wmm, hmm] = mapMm(paper);
-  const w = Math.round(wmm * MM_TO_PX * QUALITY[paper]);
-  const h = Math.round(hmm * MM_TO_PX * QUALITY[paper]);
   const style = document.createElement('style');
-  style.textContent = `body.exporting .print-sheet { width: ${w}px !important; height: ${h}px !important; }`;
   document.head.appendChild(style);
   document.body.classList.add('exporting');
 
@@ -88,6 +91,12 @@ export async function renderPages(
     for (let i = 0; i < jobs.length; i++) {
       onProgress(i, jobs.length);
       const job = jobs[i];
+      const paper = job.paper;
+      // Il foglio prende la misura (in pixel) del formato di questa tavola.
+      const [wmm, hmm] = mapMm(paper);
+      const w = Math.round(wmm * MM_TO_PX * QUALITY[paper]);
+      const h = Math.round(hmm * MM_TO_PX * QUALITY[paper]);
+      style.textContent = `body.exporting .print-sheet { width: ${w}px !important; height: ${h}px !important; }`;
       const s = useStore.getState();
       s.setSheetView({ zoneId: job.zoneId, paper });
       s.setLabelMode(job.mode);
@@ -102,6 +111,7 @@ export async function renderPages(
         image: snapshot(map),
         metersPerMm: ((view.getResolution() ?? 1) * w) / wmm,
         scale: s.project.sheet?.pages[job.zoneId ?? 'all']?.scale,
+        paper,
       });
     }
     onProgress(jobs.length, jobs.length);

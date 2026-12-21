@@ -51,6 +51,8 @@ interface State {
   /** Anteprima tavola aperta (null = mappa normale). */
   sheetView: SheetView | null;
   setSheetView: (v: SheetView | null) => void;
+  /** Apre una tavola in anteprima con il formato che le era stato assegnato. */
+  openSheet: (zoneId: string | null) => void;
   /** Fattore per i testi della mappa: 1 a schermo, proporzionale al foglio in anteprima e stampa. */
   textScale: number;
   setTextScale: (k: number) => void;
@@ -97,6 +99,8 @@ export const useStore = create<State>()(
       setSnap: (snap) => set({ snap }),
       sheetView: null,
       setSheetView: (sheetView) => set({ sheetView, selection: null }),
+      openSheet: (zoneId) =>
+        set((s) => ({ sheetView: { zoneId, paper: s.project.sheet?.pages[zoneId ?? 'all']?.paper ?? 'A3' }, selection: null })),
       textScale: 1,
       setTextScale: (textScale) => set({ textScale }),
       addNote: (n) => set((s) => ({ ...mapProject(s, (p) => ({ notes: [...(p.notes ?? []), n] })), selection: { kind: 'note', id: n.id } })),
