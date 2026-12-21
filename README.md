@@ -39,6 +39,7 @@ Poi apri http://localhost:5173 nel browser.
    - Le note con "RITIRATO" o "scheda mancante" diventano uno stato.
 4. Nella tabella **Gruppi** premi **Posiziona**: la piazzola compare al centro della sua zona. Trascinala con il mouse.
    - Tasti `Q` / `E`: ruota di 5° (con `Shift` di 1°).
+   - **🧲 Magnete** (acceso di serie): trascinando una piazzola vicino a un'altra gli spigoli si attaccano e l'angolo si allinea (se differisce meno di 30°). Tieni `Alt` mentre trascini per staccarla al volo.
    - Frecce: sposta di 0,10 m (con `Shift` di 1 m).
    - `Canc`: toglie la piazzola dalla mappa.
 5. Le piazzole **sovrapposte** diventano viola. Quelle **fuori zona** hanno il bordo tratteggiato.
@@ -47,6 +48,8 @@ Poi apri http://localhost:5173 nel browser.
    - sposta e zooma la mappa per l'inquadratura, che viene ricordata per ogni tavola;
    - scegli in quale angolo mettere il riquadro info e il titolo dell'area;
    - carica i loghi e scrivi contatti e avviso (uguali in tutte le tavole);
+   - **Scala**: libera (decide lo zoom) oppure fissa, es. 1:500, scelta dall'elenco o scritta in “Altra scala”. Con la scala fissa sposti la mappa senza cambiare zoom; se zoomi a mano la tavola torna libera. Ogni tavola ricorda la sua.
+   - Ogni tavola ha la cornice nera a 5 mm dal bordo del foglio con i segni di piega al centro dei lati, la scala grafica e la scritta “Scala 1:…”.
    - **Stampa questa** stampa esattamente la tavola che vedi.
    - **Tutte (Numeri/Dimensioni)** prepara in un colpo solo complessivo + tutte le aree, ognuna con la sua inquadratura, e apre un'unica stampa. **Numeri + Dimensioni** le fa in entrambe le versioni.
    - Per il PDF scegli "Salva come PDF" con margini "Nessuno".
@@ -76,4 +79,4 @@ Il file Excel delle iscrizioni contiene nomi e telefoni: **non va messo nel repo
 | `src/MapView.tsx` | Mappa OpenLayers: foto GeoTIFF, zone, piazzole, etichette |
 | `src/Tables.tsx` | Tabelle Gruppi / Vetture / Zone |
 | `src/Inspector.tsx` | Pannello proprietà dell'elemento selezionato |
-| `src/mapApi.ts` | Zoom e stampa |
+| `src/mapApi.ts` | Zoom, misure carta, cornice e scala |

@@ -43,6 +43,8 @@ export interface SheetPage {
   title: Corner;
   /** Inquadratura scelta per la tavola: [minX, minY, maxX, maxY]. */
   extent?: [number, number, number, number];
+  /** Scala fissa della tavola (es. 500 = 1:500); assente = libera, decide lo zoom. */
+  scale?: number;
 }
 
 /** Testi e loghi comuni a tutte le tavole. */

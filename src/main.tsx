@@ -8,3 +8,10 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 )
+
+// Solo in sviluppo: accesso per i test automatici.
+if (import.meta.env.DEV) {
+  void Promise.all([import('./store'), import('./mapApi')]).then(([s, m]) => {
+    (window as unknown as Record<string, unknown>).__app = { useStore: s.useStore, mapApi: m.mapApi };
+  });
+}

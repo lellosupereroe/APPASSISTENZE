@@ -1,6 +1,7 @@
 import { DEFAULT_PAGE, defaultSheet, useStore } from './store';
 import { defaultLabelPos, groupCorners, sameName, zoneTitle } from './geom';
-import { mapApi, PAPER_MM } from './mapApi';
+import { useEffect, useState } from 'react';
+import { FRAME_MM, mapApi, mapMm, PAPER_MM, resolutionFor, SCALES, scaleOf } from './mapApi';
 import type { PrintPage } from './exportPages';
 import type { Coord, Corner, Paper, Project } from './types';
 
@@ -24,6 +25,45 @@ export function sheetCoords(project: Project, zoneId: string | null): Coord[] {
     ...project.groups.flatMap((g) => groupCorners(g) ?? []),
     ...(project.notes ?? []).filter((n) => n.kind !== 'road').flatMap((n) => n.coords),
   ];
+}
+
+/**
+ * Inquadra la mappa per una tavola: con la scala fissa (centro dell'inquadratura salvata),
+ * altrimenti l'inquadratura salvata, altrimenti tutto il contenuto.
+ */
+export function framePage(zoneId: string | null, paper: Paper, padding = 60) {
+  const map = mapApi.map;
+  const size = map?.getSize();
+  if (!map || !size) return;
+  const s = useStore.getState();
+  const page = s.project.sheet?.pages[pageKey(zoneId)];
+  const view = map.getView();
+  const e = page?.extent;
+  if (page?.scale) {
+    const c = sheetCoords(s.project, zoneId);
+    const center = e ? [(e[0] + e[2]) / 2, (e[1] + e[3]) / 2] : c.length ? [(Math.min(...c.map((p) => p[0])) + Math.max(...c.map((p) => p[0]))) / 2, (Math.min(...c.map((p) => p[1])) + Math.max(...c.map((p) => p[1]))) / 2] : view.getCenter();
+    view.setResolution(resolutionFor(page.scale, size[0], paper));
+    if (center) view.setCenter(center);
+  } else if (e) view.fit(e, { padding: [0, 0, 0, 0] });
+  else mapApi.fit(sheetCoords(s.project, zoneId), padding, 0);
+}
+
+/** Scala attuale della tavola in anteprima, aggiornata mentre si zooma. */
+function useCurrentScale(paper: Paper) {
+  const [scale, setScale] = useState<number | null>(null);
+  useEffect(() => {
+    const map = mapApi.map;
+    if (!map) return;
+    const update = () => {
+      const size = map.getSize();
+      const res = map.getView().getResolution();
+      setScale(size && res ? scaleOf(res, size[0], paper) : null);
+    };
+    update();
+    map.on('moveend', update);
+    return () => map.un('moveend', update);
+  }, [paper]);
+  return scale;
 }
 
 /** Riquadri di una tavola: loghi + info assistenza, titolo dell'area. */
@@ -67,7 +107,8 @@ export function SheetOverlay() {
 }
 
 /** Scala grafica in millimetri di carta, con una lunghezza "tonda" (1, 2, 5, 10, 20, 50… m). */
-function ScaleBar({ metersPerMm }: { metersPerMm: number }) {
+function ScaleBar({ metersPerMm, scale }: { metersPerMm: number; scale?: number }) {
+  const ratio = scale ?? Math.round(metersPerMm * 100) * 10;
   const target = 60 * metersPerMm;
   const pow = Math.pow(10, Math.floor(Math.log10(target)));
   const nice = [1, 2, 5, 10].map((f) => f * pow).filter((v) => v <= target).pop() ?? pow;
@@ -85,6 +126,7 @@ function ScaleBar({ metersPerMm }: { metersPerMm: number }) {
         <span>{fmt(nice / 2)}</span>
         <span>{fmt(nice)}</span>
       </div>
+      <div className="ratio">Scala 1:{ratio.toLocaleString('it-IT')}</div>
     </div>
   );
 }
@@ -96,9 +138,15 @@ export function PrintPages({ pages, paper }: { pages: PrintPage[]; paper: Paper 
     <div className="print-pages">
       {pages.map((p, i) => (
         <div key={i} className="print-page" style={{ width: `${w}mm`, height: `${h}mm` }}>
-          <img className="page-map" src={p.image} alt="" />
-          <SheetBoxes zoneId={p.zoneId} />
-          <ScaleBar metersPerMm={p.metersPerMm} />
+          <div className="page-frame" style={{ inset: `${FRAME_MM}mm` }}>
+            <img className="page-map" src={p.image} alt="" />
+            <SheetBoxes zoneId={p.zoneId} />
+            <ScaleBar metersPerMm={p.metersPerMm} scale={p.scale} />
+          </div>
+          <span className="fold top" style={{ height: `${FRAME_MM}mm` }} />
+          <span className="fold bottom" style={{ height: `${FRAME_MM}mm` }} />
+          <span className="fold left" style={{ width: `${FRAME_MM}mm` }} />
+          <span className="fold right" style={{ width: `${FRAME_MM}mm` }} />
         </div>
       ))}
     </div>
@@ -115,6 +163,14 @@ export function SheetPanel({ onPrint, onPrintAll }: { onPrint: () => void; onPri
   const sheet = project.sheet ?? defaultSheet();
   const key = pageKey(sv.zoneId);
   const page = { ...DEFAULT_PAGE, ...sheet.pages[key] };
+  const current = useCurrentScale(sv.paper);
+  const setScale = (v: number | undefined) => {
+    st.updatePage(key, { scale: v });
+    const map = mapApi.map;
+    const size = map?.getSize();
+    if (v && map && size) map.getView().setResolution(resolutionFor(v, size[0], sv.paper));
+  };
+  const [mw, mh] = mapMm(sv.paper);
   const sorted = [...project.zones].sort((a, b) => (a.letter ?? '~').localeCompare(b.letter ?? '~'));
 
   const addLogos = async (files: FileList | null) => {
@@ -185,9 +241,55 @@ export function SheetPanel({ onPrint, onPrintAll }: { onPrint: () => void; onPri
           </select>
         </label>
       )}
-      <p className="muted">Sposta e zooma la mappa per scegliere l'inquadratura: viene ricordata per ogni tavola.</p>
+      <div className="row">
+        <label>
+          Scala
+          <select value={page.scale ? String(page.scale) : ''} onChange={(e) => setScale(e.target.value ? Number(e.target.value) : undefined)}>
+            <option value="">Libera{current ? ` (ora 1:${Math.round(current).toLocaleString('it-IT')})` : ''}</option>
+            {[...new Set([...SCALES, ...(page.scale ? [page.scale] : [])])]
+              .sort((a, b) => a - b)
+              .map((v) => (
+                <option key={v} value={v}>
+                  1:{v.toLocaleString('it-IT')}
+                </option>
+              ))}
+          </select>
+        </label>
+        <label>
+          Altra scala 1:
+          <input
+            type="number"
+            min={50}
+            step={50}
+            placeholder="es. 600"
+            key={page.scale ?? 'libera'}
+            defaultValue={page.scale ?? ''}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            onBlur={(e) => {
+              const v = Math.round(Number(e.target.value));
+              if (v >= 50 && v !== page.scale) setScale(v);
+            }}
+          />
+        </label>
+      </div>
+      {current && (
+        <p className="muted">
+          A questa scala la mappa copre {Math.round((current * mw) / 1000)} × {Math.round((current * mh) / 1000)} m (dentro la cornice).
+        </p>
+      )}
+      <p className="muted">
+        Sposta la mappa per scegliere l'inquadratura: viene ricordata per ogni tavola. Con una scala fissa lo zoom resta bloccato
+        su quella; se zoomi a mano la tavola torna “libera”.
+      </p>
       <div className="buttons">
-        <button onClick={() => mapApi.fit(sheetCoords(project, sv.zoneId), 60)}>Reinquadra</button>
+        <button
+          onClick={() => {
+            st.updatePage(key, { extent: undefined, scale: undefined });
+            mapApi.fit(sheetCoords(project, sv.zoneId), 60);
+          }}
+        >
+          Reinquadra
+        </button>
         <button onClick={onPrint}>Stampa questa</button>
       </div>
       <h4>Tutte le tavole in un PDF</h4>

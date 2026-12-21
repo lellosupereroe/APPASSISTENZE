@@ -170,6 +170,7 @@ export default function Inspector() {
         <li>Disegna le zone: clic sui vertici, doppio clic per chiudere.</li>
         <li>Importa l'Excel delle assistenze (oppure carica l'esempio).</li>
         <li>Nella tabella Gruppi premi “Posiziona”, poi trascina la piazzola.</li>
+        <li>Con il Magnete acceso, avvicinando una piazzola a un'altra gli spigoli si attaccano e si allinea l'angolo (tieni <kbd>Alt</kbd> per staccarla).</li>
         <li>Con “Disegna…” aggiungi frecce, strade, etichette e simboli.</li>
         <li>Stampa le tavole in versione Dimensioni o Numeri.</li>
       </ol>

@@ -4,8 +4,8 @@ import Tables from './Tables';
 import Inspector from './Inspector';
 import { emptyProject, useStore } from './store';
 import { exportExcel, importExcel } from './excel';
-import { mapApi, PAPER_MM, SHEET_REF_WIDTH } from './mapApi';
-import { pageKey, PrintPages, SheetOverlay, SheetPanel, sheetCoords } from './Sheet';
+import { FRAME_MM, mapApi, mapMm, PAPER_MM, SHEET_REF_WIDTH } from './mapApi';
+import { framePage, pageKey, PrintPages, SheetOverlay, SheetPanel } from './Sheet';
 import { renderPages, type PrintPage } from './exportPages';
 import { sampleProject } from './sample';
 import type { LabelMode, Paper, Project } from './types';
@@ -33,6 +33,7 @@ export default function App() {
   const project = useStore((s) => s.project);
   const labelMode = useStore((s) => s.labelMode);
   const photoOpacity = useStore((s) => s.photoOpacity);
+  const snap = useStore((s) => s.snap);
   const view = useStore((s) => s.view);
   const st = useStore.getState();
   const [tiffFile, setTiffFile] = useState<File | null>(null);
@@ -102,10 +103,12 @@ export default function App() {
       setTimeout(() => mapApi.map?.updateSize(), 0);
       return;
     }
-    const [pw, ph] = PAPER_MM[sheetView.paper];
+    // Il foglio in anteprima è la parte dentro la cornice; il margine bianco gli sta attorno.
+    const [pw, ph] = mapMm(sheetView.paper);
+    const pad = (2 * FRAME_MM) / pw;
     const measure = () => {
-      const aw = el.clientWidth - 32;
-      const ah = el.clientHeight - 32;
+      const aw = (el.clientWidth - 32) / (1 + pad);
+      const ah = (el.clientHeight - 32) / (1 + (pad * pw) / ph);
       const w = Math.max(200, Math.min(aw, (ah * pw) / ph));
       setSheetSize([Math.round(w), Math.round((w * ph) / pw)]);
     };
@@ -124,18 +127,21 @@ export default function App() {
     if (!map) return;
     map.updateSize();
     const s = useStore.getState();
-    const saved = s.project.sheet?.pages[sheetKey]?.extent;
-    if (saved) map.getView().fit(saved, { padding: [0, 0, 0, 0] });
-    else mapApi.fit(sheetCoords(s.project, s.sheetView?.zoneId ?? null), 60, 0);
+    if (s.sheetView) framePage(s.sheetView.zoneId, s.sheetView.paper);
   }, [sheetSize, sheetKey]);
 
-  const printAll = async (both: boolean) => {
-    if (!sheetView) return;
+  const printAll = (both: boolean) => {
     const s = useStore.getState();
     const zones = [...s.project.zones].filter((z) => z.coords.length >= 3).sort((a, b) => (a.letter ?? '~').localeCompare(b.letter ?? '~'));
     const ids: (string | null)[] = [null, ...zones.map((z) => z.id)];
     const modes: LabelMode[] = both ? ['num', 'dim'] : [s.labelMode];
-    const jobs = modes.flatMap((mode) => ids.map((zoneId) => ({ zoneId, mode })));
+    printJobs(modes.flatMap((mode) => ids.map((zoneId) => ({ zoneId, mode }))));
+  };
+
+  // Ogni stampa (una tavola o tutte) passa dalle stesse pagine: mappa dentro la cornice, riquadri, scala.
+  const printJobs = async (jobs: { zoneId: string | null; mode: LabelMode }[]) => {
+    if (!sheetView) return;
+    st.select(null);
     const paper = sheetView.paper;
     const pages = await renderPages(jobs, paper, (d, t) => setProgress(`Preparo le tavole… ${d}/${t}`));
     setProgress(null);
@@ -159,8 +165,7 @@ export default function App() {
 
   const startPrint = () => {
     if (!sheetView) return;
-    st.select(null);
-    setTimeout(() => mapApi.print(sheetView.paper, () => {}), 50);
+    printJobs([{ zoneId: sheetView.zoneId, mode: useStore.getState().labelMode }]);
   };
 
   return (
@@ -232,6 +237,13 @@ export default function App() {
                 Numeri
               </button>
             </div>
+            <button
+              className={snap ? 'active' : ''}
+              title="Aggancio magnetico: avvicinando una piazzola a un'altra gli spigoli si attaccano e l'angolo si allinea. Tieni Alt mentre trascini per staccarlo al volo."
+              onClick={() => st.setSnap(!snap)}
+            >
+              🧲 Magnete {snap ? 'sì' : 'no'}
+            </button>
             <label className="opacity" title="Trasparenza della foto">
               Foto
               <input type="range" min={0} max={1} step={0.05} value={photoOpacity} onChange={(e) => st.setPhotoOpacity(parseFloat(e.target.value))} />
@@ -271,7 +283,11 @@ export default function App() {
         <div className="sheet-area" ref={areaRef}>
         <div
           className={sheetView ? 'print-sheet sheet' : 'print-sheet'}
-          style={sheetView && sheetSize ? { width: sheetSize[0], height: sheetSize[1] } : undefined}
+          style={
+            sheetView && sheetSize
+              ? ({ width: sheetSize[0], height: sheetSize[1], '--frame-pad': `${(sheetSize[0] * FRAME_MM) / mapMm(sheetView.paper)[0]}px` } as React.CSSProperties)
+              : undefined
+          }
         >
           <MapView tiffFile={tiffFile} mode={mode} onModeChange={setMode} onMessage={onMessage} />
           <SheetOverlay />

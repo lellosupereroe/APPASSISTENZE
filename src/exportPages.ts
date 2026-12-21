@@ -1,7 +1,7 @@
 import type OlMap from 'ol/Map';
 import { useStore } from './store';
-import { mapApi, PAPER_MM, SHEET_REF_WIDTH } from './mapApi';
-import { sheetCoords } from './Sheet';
+import { mapApi, mapMm, SHEET_REF_WIDTH } from './mapApi';
+import { framePage } from './Sheet';
 import type { LabelMode, Paper } from './types';
 
 /** Una tavola pronta per la stampa: immagine della mappa più i dati per riquadri e scala. */
@@ -11,6 +11,8 @@ export interface PrintPage {
   image: string;
   /** Metri per millimetro di carta. */
   metersPerMm: number;
+  /** Scala fissa scelta per la tavola, se c'è. */
+  scale?: number;
 }
 
 const MM_TO_PX = 96 / 25.4;
@@ -72,7 +74,7 @@ export async function renderPages(
   const center = view.getCenter();
   const res = view.getResolution();
 
-  const [wmm, hmm] = PAPER_MM[paper];
+  const [wmm, hmm] = mapMm(paper);
   const w = Math.round(wmm * MM_TO_PX * QUALITY[paper]);
   const h = Math.round(hmm * MM_TO_PX * QUALITY[paper]);
   const style = document.createElement('style');
@@ -91,19 +93,20 @@ export async function renderPages(
       s.setTextScale(w / SHEET_REF_WIDTH);
       await wait(60);
       map.updateSize();
-      const saved = s.project.sheet?.pages[job.zoneId ?? 'all']?.extent;
-      if (saved) view.fit(saved, { padding: [0, 0, 0, 0] });
-      else mapApi.fit(sheetCoords(s.project, job.zoneId), 60 * QUALITY[paper], 0);
+      framePage(job.zoneId, paper, 60 * QUALITY[paper]);
       await rendered(map);
       pages.push({
         zoneId: job.zoneId,
         mode: job.mode,
         image: snapshot(map),
         metersPerMm: ((view.getResolution() ?? 1) * w) / wmm,
+        scale: s.project.sheet?.pages[job.zoneId ?? 'all']?.scale,
       });
     }
     onProgress(jobs.length, jobs.length);
   } finally {
+    // Mentre la mappa torna com'era, i movimenti non vanno salvati come nuova inquadratura.
+    document.body.classList.add('restoring');
     document.body.classList.remove('exporting');
     style.remove();
     const s = useStore.getState();
@@ -114,6 +117,9 @@ export async function renderPages(
     map.updateSize();
     if (center) view.setCenter(center);
     if (res) view.setResolution(res);
+    await rendered(map);
+    await wait(50);
+    document.body.classList.remove('restoring');
   }
   return pages;
 }

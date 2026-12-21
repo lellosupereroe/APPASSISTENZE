@@ -30,6 +30,9 @@ interface State {
   view: 'mappa' | 'tabelle';
   setView: (v: 'mappa' | 'tabelle') => void;
   photoOpacity: number;
+  /** Aggancio magnetico tra piazzole attivo. */
+  snap: boolean;
+  setSnap: (v: boolean) => void;
   /** Anteprima tavola aperta (null = mappa normale). */
   sheetView: SheetView | null;
   setSheetView: (v: SheetView | null) => void;
@@ -71,6 +74,8 @@ export const useStore = create<State>()(
       view: 'mappa',
       setView: (view) => set({ view }),
       photoOpacity: 0.6,
+      snap: true,
+      setSnap: (snap) => set({ snap }),
       sheetView: null,
       setSheetView: (sheetView) => set({ sheetView, selection: null }),
       textScale: 1,
@@ -127,7 +132,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'appassistenze-progetto',
-      partialize: (s) => ({ project: s.project, labelMode: s.labelMode, photoOpacity: s.photoOpacity, view: s.view }),
+      partialize: (s) => ({ project: s.project, labelMode: s.labelMode, photoOpacity: s.photoOpacity, view: s.view, snap: s.snap }),
     },
   ),
 );

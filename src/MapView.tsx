@@ -23,9 +23,9 @@ import 'ol/ol.css';
 
 import { useStore, groupNumbers, newId, nextLetter, NOTE_DEFAULTS, ZONE_COLORS } from './store';
 import { noteStyle, roadStyle, type NoteCtx } from './noteStyles';
-import { centroid, defaultLabelPos, findProblems, formatM, groupCorners, nearestOnPolygon, zoneTitle, type Problems } from './geom';
+import { centroid, defaultLabelPos, findProblems, formatM, groupCorners, nearestOnPolygon, rectCorners, snapPlacement, zoneTitle, type Problems } from './geom';
 import type { Coord, Group, LabelMode, Note, NoteKind, Project, Selection } from './types';
-import { mapApi } from './mapApi';
+import { mapApi, scaleOf } from './mapApi';
 
 export type MapMode = 'select' | 'draw-zone' | `draw-${NoteKind}`;
 
@@ -284,7 +284,7 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
       target: targetRef.current!,
       layers: [layers.roadLayer, layers.zoneLayer, layers.groupLayer, layers.noteLayer, layers.labelLayer],
       view: new View({ projection: projectionFor(st.project.crs), center: [0, 0], resolution: 0.5 }),
-      controls: defaultControls({ rotate: false }).extend([new ScaleLine({ units: 'metric', bar: true, steps: 4, text: true, minWidth: 140 })]),
+      controls: defaultControls({ rotate: false }).extend([new ScaleLine({ units: 'metric', bar: true, steps: 4, text: false, minWidth: 140 })]),
     });
     mapRef.current = map;
     mapApi.map = map;
@@ -333,18 +333,34 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
 
     // Trascinamento piazzole.
     const translate = new Translate({ layers: [layers.groupLayer], hitTolerance: 2 });
+    // Durante il trascinamento la posizione "grezza" segue il mouse; quella mostrata può agganciarsi alle vicine.
+    let drag: { code: string; start: Coord; startPos: { x: number; y: number; rot: number }; result: { x: number; y: number; rot: number } } | null = null;
     translate.on('translatestart', (e) => {
-      const f = e.features.item(0);
-      if (f) useStore.getState().select({ kind: 'group', code: f.get('code') });
-    });
-    translate.on('translateend', (e) => {
       const f = e.features.item(0);
       if (!f) return;
       const code = f.get('code') as string;
-      const ring = (f.getGeometry() as Polygon).getCoordinates()[0].slice(0, 4) as Coord[];
-      const [x, y] = centroid(ring);
+      useStore.getState().select({ kind: 'group', code });
       const g = useStore.getState().project.groups.find((gg) => gg.code === code);
-      if (g?.pos) useStore.getState().placeGroup(code, { ...g.pos, x, y });
+      if (g?.pos) drag = { code, start: [e.coordinate[0], e.coordinate[1]], startPos: g.pos, result: g.pos };
+    });
+    translate.on('translating', (e) => {
+      const f = e.features.item(0);
+      if (!f || !drag) return;
+      const s = useStore.getState();
+      const g = s.project.groups.find((gg) => gg.code === drag!.code);
+      if (!g) return;
+      const raw = { ...drag.startPos, x: drag.startPos.x + e.coordinate[0] - drag.start[0], y: drag.startPos.y + e.coordinate[1] - drag.start[1] };
+      const noSnap = !s.snap || (e.mapBrowserEvent.originalEvent as PointerEvent).altKey;
+      const res = map.getView().getResolution() ?? 1;
+      const snapped = noSnap ? null : snapPlacement(g, raw, s.project.groups, 14 * res);
+      drag.result = snapped ?? raw;
+      const c = rectCorners(drag.result, g.length, g.width);
+      f.setGeometry(new Polygon([[...c, c[0]]]));
+    });
+    translate.on('translateend', () => {
+      if (!drag) return;
+      useStore.getState().placeGroup(drag.code, drag.result);
+      drag = null;
     });
     map.addInteraction(translate);
 
@@ -377,11 +393,17 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
     // In anteprima tavola: ricorda l'inquadratura scelta per quella tavola.
     map.on('moveend', () => {
       const s = useStore.getState();
-      if (!s.sheetView || document.body.classList.contains('printing') || document.body.classList.contains('exporting')) return;
+      const busy = ['printing', 'exporting', 'restoring'].some((c) => document.body.classList.contains(c));
+      if (!s.sheetView || busy) return;
       const size = map.getSize();
       if (!size) return;
       const e = map.getView().calculateExtent(size);
-      s.updatePage(s.sheetView.zoneId ?? 'all', { extent: [e[0], e[1], e[2], e[3]] });
+      const key = s.sheetView.zoneId ?? 'all';
+      const fixed = s.project.sheet?.pages[key]?.scale;
+      const now = scaleOf(map.getView().getResolution() ?? 1, size[0], s.sheetView.paper);
+      // Se si zooma via da una scala fissa, la tavola torna "libera".
+      const keep = fixed && Math.abs(now - fixed) / fixed < 0.01;
+      s.updatePage(key, { extent: [e[0], e[1], e[2], e[3]], scale: keep ? fixed : undefined });
     });
 
     // Modifica vertici della zona o del disegno selezionato.

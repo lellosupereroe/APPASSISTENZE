@@ -86,8 +86,9 @@ input, select, textarea {
   position: relative;
   inset: auto;
   background: #fff;
-  border: 1px solid #000;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+  /* Cornice nera come nelle tavole stampate, con il margine bianco del foglio attorno. */
+  outline: 1.5px solid #000;
+  box-shadow: 0 0 0 var(--frame-pad, 12px) #fff, 0 4px 18px var(--frame-pad, 12px) rgba(0, 0, 0, 0.35);
   container-type: size;
   overflow: hidden;
 }
@@ -258,14 +259,21 @@ tbody tr:hover td { background: #f5f8ff; }
   font-size: 20px;
 }
 body.exporting .sheet-area { overflow: hidden; align-items: flex-start; justify-content: flex-start; }
-body.exporting .print-sheet.sheet { border: none; box-shadow: none; flex: none; max-width: none; max-height: none; }
+body.exporting .print-sheet.sheet { border: none; outline: none; box-shadow: none; flex: none; max-width: none; max-height: none; }
 body.exporting .print-sheet .sheet-box,
 body.exporting .print-sheet .ol-control,
 body.exporting .print-sheet .ol-scale-bar,
 body.exporting .print-sheet .ol-scale-line { display: none; }
 .print-pages { display: none; }
 .print-page { position: relative; container-type: size; overflow: hidden; break-after: page; background: #fff; }
-.print-page .page-map { position: absolute; inset: 0; width: 100%; height: 100%; }
+.page-frame .page-map { position: absolute; inset: 0; width: 100%; height: 100%; }
+.page-frame { position: absolute; container-type: size; overflow: hidden; outline: 0.4mm solid #000; }
+.print-page .fold { position: absolute; background: #000; }
+.print-page .fold.top { top: 0; left: 50%; width: 0.4mm; }
+.print-page .fold.bottom { bottom: 0; left: 50%; width: 0.4mm; }
+.print-page .fold.left { left: 0; top: 50%; height: 0.4mm; }
+.print-page .fold.right { right: 0; top: 50%; height: 0.4mm; }
+.scale-bar .ratio { text-align: center; font-weight: 700; }
 .scale-bar { position: absolute; left: 50%; bottom: 1.2cqw; transform: translateX(-50%); font-size: 0.8cqw; background: rgba(255, 255, 255, 0.8); padding: 0.2cqw 0.6cqw 0; }
 .scale-bar .bars { display: flex; height: 0.5cqw; border: 1px solid #000; }
 .scale-bar .bars span { flex: 1; background: #fff; }

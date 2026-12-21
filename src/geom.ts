@@ -166,3 +166,38 @@ export function defaultLabelPos(z: Zone): Coord {
   const w = Math.max(...xs) - Math.min(...xs);
   return [cx, Math.max(...ys) + Math.max(15, Math.min(h, w) * 0.4)];
 }
+
+/**
+ * Aggancio magnetico di una piazzola alle altre: se un vertice arriva vicino a un vertice
+ * di un'altra piazzola, la ruota parallela a quella (se l'angolo è simile) e fa coincidere i vertici,
+ * scartando le posizioni in cui le due piazzole si sovrapporrebbero.
+ */
+export function snapPlacement(
+  moving: Group,
+  raw: Placement,
+  others: Group[],
+  tolerance: number,
+  maxAngle = 30,
+): Placement | null {
+  let best: { pos: Placement; d: number } | null = null;
+  for (const o of others) {
+    if (!o.pos || o.code === moving.code) continue;
+    const oc = rectCorners(o.pos, o.length, o.width);
+    // Rotazione allineata: quella dell'altra piazzola + multipli di 90°, la più vicina all'attuale.
+    let rot = raw.rot;
+    const diff = (((raw.rot - o.pos.rot) % 90) + 90) % 90; // 0..90
+    const delta = diff > 45 ? 90 - diff : -diff;
+    if (Math.abs(delta) <= maxAngle) rot = raw.rot + delta;
+    const mc = rectCorners({ ...raw, rot }, moving.length, moving.width);
+    for (const a of mc) {
+      for (const b of oc) {
+        const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        if (d > tolerance || (best && d >= best.d)) continue;
+        const pos = { x: raw.x + b[0] - a[0], y: raw.y + b[1] - a[1], rot };
+        if (convexOverlap(rectCorners(pos, moving.length, moving.width), oc, 0.05)) continue;
+        best = { pos, d };
+      }
+    }
+  }
+  return best?.pos ?? null;
+}
