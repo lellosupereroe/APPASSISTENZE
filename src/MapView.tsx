@@ -33,7 +33,7 @@ import type { FeatureLike } from 'ol/Feature';
 import 'ol/ol.css';
 
 import { useStore, groupNumbers, newId, nextLetter, NOTE_DEFAULTS, ZONE_COLORS } from './store';
-import { dimText, noteStyle, roadStyle, type NoteCtx } from './noteStyles';
+import { dimensionStyles, dimText, noteStyle, roadStyle, type NoteCtx } from './noteStyles';
 import { centroid, defaultLabelPos, findProblems, formatDim, groupCorners, nearestOnPolygon, rectCorners, snapPlacement, zoneTitle, type Problems } from './geom';
 import type { Coord, Group, LabelMode, Note, NoteKind, Paper, Placement, Project, Selection, TextMm } from './types';
 import { mapApi, resolutionFor, scaleOf } from './mapApi';
@@ -141,7 +141,7 @@ interface StyleCtx {
 
 const font = (px: number, k: number, weight = '') => `${weight} ${Math.round(px * k * 10) / 10}px sans-serif`.trim();
 
-function groupStyle(g: Group, ctx: StyleCtx, shown?: Coord[]): Style[] {
+function groupStyle(g: Group, ctx: StyleCtx, res: number, shown?: Coord[]): Style[] {
   const corners = shown ?? groupCorners(g);
   if (!corners) return [];
   const k = ctx.k;
@@ -166,28 +166,24 @@ function groupStyle(g: Group, ctx: StyleCtx, shown?: Coord[]): Style[] {
   ];
 
   if (ctx.labelMode === 'dim') {
-    // Misure in grassetto con alone bianco: si leggono anche sopra la foto.
-    const dk = k * ctx.t.dims;
-    const halo = new Stroke({ color: 'rgba(255,255,255,0.95)', width: 3.5 * dk });
+    // Misure con lo stesso stile delle quote: linea con frecce dentro la piazzola, misura verso il centro.
+    const dk = (k * ctx.t.dims * 10) / 16;
+    const inset = 5 * k * (res);
+    const dim = (a: Coord, b: Coord, v: number) =>
+      dimensionStyles(a, b, inset, { color: '#000', res: res, k, tk: dk, text: formatDim(v), ext: false, textTowardOffset: true });
     styles.push(
       new Style({
         geometry: new Point(center),
-        text: new Text({ text: g.displayCode, font: font(14, tk, 'bold'), rotation: rot, fill: new Fill({ color: jolly ? base : '#222' }), stroke: halo }),
-      }),
-      new Style({
-        geometry: new Point(lerp(lerp(corners[0], corners[1], 0.5), center, 0.5)),
-        text: new Text({ text: formatDim(g.length), font: font(10, dk, 'bold'), rotation: rot, fill: new Fill({ color: '#000' }), stroke: halo }),
-      }),
-      new Style({
-        geometry: new Point(lerp(lerp(corners[1], corners[2], 0.5), center, 0.3)),
         text: new Text({
-          text: formatDim(g.width),
-          font: font(10, dk, 'bold'),
-          rotation: textRotation(corners[1], corners[2]),
-          fill: new Fill({ color: '#000' }),
-          stroke: halo,
+          text: g.displayCode,
+          font: font(14, tk, 'bold'),
+          rotation: rot,
+          fill: new Fill({ color: jolly ? base : '#222' }),
+          stroke: new Stroke({ color: 'rgba(255,255,255,0.95)', width: 3.5 * tk }),
         }),
       }),
+      ...dim(corners[0], corners[1], g.length),
+      ...dim(corners[1], corners[2], g.width),
     );
   } else if (!jolly) {
     const nums = groupNumbers(g, ctx.project.vehicles);
@@ -328,7 +324,7 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
 
   const noteCtx = (): NoteCtx => {
     const c = ctxRef.current;
-    return { k: c.k, textMm: c.textMm, paper: c.paper, selectedId: c.selection?.kind === 'note' ? c.selection.id : null, hideOverviewOnly: !c.showZoneLabels };
+    return { k: c.k, textMm: c.textMm, paper: c.paper, selectedId: c.selection?.kind === 'note' ? c.selection.id : null, hideOverviewOnly: !c.showZoneLabels, showDims: c.labelMode === 'dim' };
   };
   const findNote = (f: FeatureLike): Note | undefined => (ctxRef.current.project.notes ?? []).find((n) => n.id === f.get('noteId'));
 
@@ -362,11 +358,11 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
       zoneLayer: new VectorLayer({ source: zoneSource, style: (f) => zoneStyle(f, ctxRef.current), zIndex: 2 }),
       groupLayer: new VectorLayer({
         source: groupSource,
-        style: (f) => {
+        style: (f, res) => {
           const g = ctxRef.current.project.groups.find((x) => x.code === f.get('code'));
           // Gli angoli vengono dalla geometria mostrata: durante il trascinamento le scritte la seguono.
           const ring = (f.getGeometry() as Polygon).getCoordinates()[0].slice(0, 4) as Coord[];
-          return g ? groupStyle(g, ctxRef.current, ring) : [];
+          return g ? groupStyle(g, ctxRef.current, res, ring) : [];
         },
         zIndex: 3,
         declutter: false,

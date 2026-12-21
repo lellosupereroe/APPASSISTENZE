@@ -15,6 +15,8 @@ export interface NoteCtx {
   selectedId: string | null;
   /** In una tavola di singola zona i disegni "solo complessivo" sono nascosti. */
   hideOverviewOnly: boolean;
+  /** Le quote si vedono solo con le "Dimensioni" (mappa e tavole delle misure). */
+  showDims: boolean;
 }
 
 const font = (px: number, k: number) => `bold ${Math.round(px * k * 10) / 10}px sans-serif`;
@@ -78,6 +80,7 @@ function vertexStyle(n: Note): Style {
 /** Stile di frecce, etichette e simboli. */
 export function noteStyle(n: Note, resolution: number, ctx: NoteCtx): Style[] {
   if (n.kind === 'road' || (n.overviewOnly && ctx.hideOverviewOnly)) return [];
+  if (n.kind === 'dim' && !ctx.showDims) return [];
   const k = ctx.k;
   const selected = ctx.selectedId === n.id;
   // Scala della scritta: carattere base 16 portato all'altezza in mm voluta.
@@ -126,26 +129,43 @@ export const dimLength = (n: Note) => (n.coords.length >= 2 ? Math.hypot(n.coord
 /** Testo della quota: quello scritto, oppure la misura in metri. */
 export const dimText = (n: Note) => n.text.trim() || `${formatDim(Math.round(dimLength(n) * 100) / 100)} m`;
 
-/**
- * Quota: linea di misura con le frecce alle estremità e la misura sopra.
- * Se è spostata dai punti misurati (offset) disegna anche le linee di richiamo.
- */
+/** Quota disegnata: linea di misura (con richiami se scostata) e la misura sopra. */
 function dimStyle(n: Note, res: number, k: number, tk: number): Style[] {
-  const [a, b] = n.coords;
+  return dimensionStyles(n.coords[0], n.coords[1], n.offset ?? 0, { color: n.color, res, k, tk, text: dimText(n), ext: true });
+}
+
+export interface DimOpts {
+  color: string;
+  res: number;
+  k: number;
+  /** Scala della scritta rispetto al carattere base da 16 px. */
+  tk: number;
+  text: string;
+  /** Linee di richiamo dai punti misurati alla linea di misura. */
+  ext: boolean;
+  /** Scritta dal lato verso cui è scostata la linea (es. verso l'interno della piazzola) invece che sopra. */
+  textTowardOffset?: boolean;
+}
+
+/**
+ * Quota tra a e b: linea di misura spostata di `off` metri a sinistra di a→b,
+ * frecce alle estremità (trattini se è corta) e la misura scritta dritta accanto alla linea.
+ * Usata dalle quote disegnate e dalle misure delle piazzole, così hanno lo stesso stile.
+ */
+export function dimensionStyles(a: Coord, b: Coord, off: number, o: DimOpts): Style[] {
+  const { res, k, tk, color } = o;
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
   if (len === 0) return [];
   const ux = (b[0] - a[0]) / len;
   const uy = (b[1] - a[1]) / len;
   const nx = -uy;
   const ny = ux;
-  const off = n.offset ?? 0;
   const a2: Coord = [a[0] + nx * off, a[1] + ny * off];
   const b2: Coord = [b[0] + nx * off, b[1] + ny * off];
-  const stroke = new Stroke({ color: n.color, width: 1.3 * k, lineCap: 'butt' });
+  const stroke = new Stroke({ color, width: 1.3 * k, lineCap: 'butt' });
   const styles: Style[] = [];
 
-  // Linee di richiamo: dal punto misurato (con un piccolo stacco) a poco oltre la linea di misura.
-  if (Math.abs(off) > 0) {
+  if (o.ext && Math.abs(off) > 0) {
     const s = Math.sign(off);
     const gap = Math.min(2 * k * res, Math.abs(off) / 2);
     const over = 4 * k * res;
@@ -170,8 +190,8 @@ function dimStyle(n: Note, res: number, k: number, tk: number): Style[] {
     const ib: Coord = [b2[0] - ux * head, b2[1] - uy * head];
     styles.push(
       new Style({ geometry: new LineString([ia, ib]), stroke }),
-      new Style({ geometry: wedge(ia, a2, half), fill: new Fill({ color: n.color }) }),
-      new Style({ geometry: wedge(ib, b2, half), fill: new Fill({ color: n.color }) }),
+      new Style({ geometry: wedge(ia, a2, half), fill: new Fill({ color }) }),
+      new Style({ geometry: wedge(ib, b2, half), fill: new Fill({ color }) }),
     );
   } else {
     const t = 4 * k * res;
@@ -179,7 +199,7 @@ function dimStyle(n: Note, res: number, k: number, tk: number): Style[] {
       [p[0] - (ux + nx) * t, p[1] - (uy + ny) * t],
       [p[0] + (ux + nx) * t, p[1] + (uy + ny) * t],
     ];
-    const thick = new Stroke({ color: n.color, width: 2 * k });
+    const thick = new Stroke({ color, width: 2 * k });
     styles.push(
       new Style({ geometry: new LineString([a2, b2]), stroke }),
       new Style({ geometry: new LineString(tick(a2)), stroke: thick }),
@@ -187,20 +207,26 @@ function dimStyle(n: Note, res: number, k: number, tk: number): Style[] {
     );
   }
 
-  // Misura sopra la linea, con la scritta sempre dritta.
+  // Scritta sempre dritta, accanto alla linea.
   let ang = Math.atan2(uy, ux);
   if (ang > Math.PI / 2) ang -= Math.PI;
   if (ang <= -Math.PI / 2) ang += Math.PI;
+  let sx = -Math.sin(ang);
+  let sy = Math.cos(ang);
+  if (o.textTowardOffset && off !== 0 && (sx * nx + sy * ny) * off < 0) {
+    sx = -sx;
+    sy = -sy;
+  }
   const lift = (16 * tk * 0.5 + 3 * k) * res;
-  const mid: Coord = [(a2[0] + b2[0]) / 2 - Math.sin(ang) * lift, (a2[1] + b2[1]) / 2 + Math.cos(ang) * lift];
+  const mid: Coord = [(a2[0] + b2[0]) / 2 + sx * lift, (a2[1] + b2[1]) / 2 + sy * lift];
   styles.push(
     new Style({
       geometry: new Point(mid),
       text: new Text({
-        text: dimText(n),
+        text: o.text,
         font: font(16, tk),
         rotation: -ang,
-        fill: new Fill({ color: n.color }),
+        fill: new Fill({ color }),
         stroke: new Stroke({ color: 'rgba(255,255,255,0.95)', width: 3.5 * tk }),
         overflow: true,
       }),
