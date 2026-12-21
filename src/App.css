@@ -273,7 +273,8 @@ body.exporting .print-sheet .ol-scale-line { display: none; }
 .print-page .fold.bottom { bottom: 0; left: 50%; width: 0.4mm; }
 .print-page .fold.left { left: 0; top: 50%; height: 0.4mm; }
 .print-page .fold.right { right: 0; top: 50%; height: 0.4mm; }
-.scale-bar .ratio { text-align: center; font-weight: 700; }
+.scale-bar .ratio { text-align: center; font-weight: 700; white-space: nowrap; }
+.scale-bar .labels { white-space: nowrap; }
 .scale-bar { position: absolute; left: 50%; bottom: 1.2cqw; transform: translateX(-50%); font-size: 0.8cqw; background: rgba(255, 255, 255, 0.8); padding: 0.2cqw 0.6cqw 0; }
 .scale-bar .bars { display: flex; height: 0.5cqw; border: 1px solid #000; }
 .scale-bar .bars span { flex: 1; background: #fff; }
@@ -288,3 +289,5 @@ body.exporting .print-sheet .ol-scale-line { display: none; }
 .tables select.old-area { color: #b42318; font-style: italic; }
 .tables tr.no-zone td { background: #fff8e6; }
 .page-frame .credits { position: absolute; right: 0.6cqw; bottom: 0.4cqw; font-size: 0.6cqw; color: #333; background: rgba(255,255,255,0.7); padding: 0 0.3cqw; }
+.sheet-panel .text-size { display: block; }
+.sheet-panel .text-size input[type=range] { width: 100%; }

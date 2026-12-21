@@ -5,7 +5,14 @@ import type { Coord, Paper } from './types';
 /** Larghezza (px) del foglio a cui i testi della mappa hanno la loro misura base. */
 export const SHEET_REF_WIDTH = 1100;
 
-export const PAPER_MM: Record<Paper, [number, number]> = { A3: [420, 297], A2: [594, 420] };
+export const PAPER_MM: Record<Paper, [number, number]> = {
+  A4: [297, 210],
+  A3: [420, 297],
+  A2: [594, 420],
+  A1: [841, 594],
+  A0: [1189, 841],
+};
+export const PAPERS: Paper[] = ['A4', 'A3', 'A2', 'A1', 'A0'];
 
 /** Margine bianco (mm) tra il bordo del foglio e la cornice nera della tavola. */
 export const FRAME_MM = 5;

@@ -55,9 +55,22 @@ export interface SheetSettings {
   warning: string;
   /** Chiave: id della zona, oppure "all" per il complessivo. */
   pages: Record<string, SheetPage>;
+  /** Dimensione dei testi (1 = normale), uguale in mappa e stampe. */
+  text?: TextSizes;
 }
 
-export type Paper = 'A3' | 'A2';
+export interface TextSizes {
+  /** Numeri, codici e misure delle piazzole. */
+  groups: number;
+  /** Etichette "AREA X" nel complessivo. */
+  zones: number;
+  /** Scritte di etichette, fumetti e simboli disegnati. */
+  notes: number;
+  /** Riquadro info con loghi e titolo dell'area. */
+  boxes: number;
+}
+
+export type Paper = 'A4' | 'A3' | 'A2' | 'A1' | 'A0';
 
 /** Posizione di una piazzola: centro in coordinate mappa (metri) e rotazione in gradi (antioraria). */
 export interface Placement {

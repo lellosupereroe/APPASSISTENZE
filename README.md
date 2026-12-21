@@ -4,7 +4,7 @@ Programma per organizzare il **parco assistenze** di un rally: un po' CAD, un po
 
 - **Mappa:** carichi la foto aerea (GeoTIFF), disegni le zone e posizioni le piazzole in metri reali.
 - **Tabelle:** gruppi assistenza (GRP), vetture e riepilogo per zona, collegati alla mappa.
-- **Stampa:** tavole per zona o complessivo, in versione *Dimensioni* (codice GRP e misure) o *Numeri* (numeri di gara), in A3 o A2.
+- **Stampa:** tavole per zona o complessivo, in versione *Dimensioni* (codice GRP e misure) o *Numeri* (numeri di gara), in A4, A3, A2, A1 o A0.
 
 Per ora è una web app. In futuro potrà diventare un'app desktop (per esempio con Tauri) riusando lo stesso codice.
 
@@ -52,6 +52,7 @@ Poi apri http://localhost:5173 nel browser.
    - sposta e zooma la mappa per l'inquadratura, che viene ricordata per ogni tavola;
    - scegli in quale angolo mettere il riquadro info e il titolo dell'area;
    - carica i loghi e scrivi contatti e avviso (uguali in tutte le tavole);
+   - **Dimensione testi**: cursori per i testi delle piazzole, le etichette “AREA”, le scritte dei disegni e i riquadri info/titolo (dal 40% al 300%), validi per mappa, anteprima e stampe. I testi crescono col foglio: in A0 sono proporzionati come in A3; accanto a ogni cursore c'è l'altezza indicativa in mm sul formato scelto.
    - **Scala**: libera (decide lo zoom) oppure fissa, es. 1:500, scelta dall'elenco o scritta in “Altra scala”. Con la scala fissa sposti la mappa senza cambiare zoom; se zoomi a mano la tavola torna libera. Ogni tavola ricorda la sua.
    - Ogni tavola ha la cornice nera a 5 mm dal bordo del foglio con i segni di piega al centro dei lati, la scala grafica e la scritta “Scala 1:…”.
    - **Stampa questa** stampa esattamente la tavola che vedi.

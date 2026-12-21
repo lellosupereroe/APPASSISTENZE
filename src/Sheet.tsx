@@ -1,9 +1,9 @@
-import { BASEMAP_CREDITS, DEFAULT_PAGE, defaultSheet, useStore } from './store';
+import { BASEMAP_CREDITS, DEFAULT_PAGE, DEFAULT_TEXT, defaultSheet, useStore } from './store';
 import { defaultLabelPos, groupCorners, sameName, zoneTitle } from './geom';
 import { useEffect, useState } from 'react';
-import { FRAME_MM, mapApi, mapMm, PAPER_MM, resolutionFor, SCALES, scaleOf } from './mapApi';
+import { FRAME_MM, mapApi, mapMm, PAPER_MM, PAPERS, resolutionFor, SCALES, scaleOf, SHEET_REF_WIDTH } from './mapApi';
 import type { PrintPage } from './exportPages';
-import type { Coord, Corner, Paper, Project } from './types';
+import type { Coord, Corner, Paper, Project, TextSizes } from './types';
 
 const CORNERS: [Corner, string][] = [
   ['tl', 'In alto a sinistra'],
@@ -73,10 +73,16 @@ export function SheetBoxes({ zoneId }: { zoneId: string | null }) {
   const page = { ...DEFAULT_PAGE, ...sheet.pages[pageKey(zoneId)] };
   const zone = project.zones.find((z) => z.id === zoneId);
   const hasInfo = sheet.logos.length > 0 || sheet.infoTitle || sheet.infoText || sheet.warning;
+  const boxScale = { ...DEFAULT_TEXT, ...sheet.text }.boxes;
+  // Ingrandisce il riquadro restando attaccato al suo angolo.
+  const scaled = (corner: Corner) => ({
+    transform: boxScale === 1 ? undefined : `scale(${boxScale})`,
+    transformOrigin: `${corner[0] === 't' ? 'top' : 'bottom'} ${corner[1] === 'l' ? 'left' : 'right'}`,
+  });
   return (
     <>
       {hasInfo && (
-        <div className={`sheet-box info ${page.info}`}>
+        <div className={`sheet-box info ${page.info}`} style={scaled(page.info)}>
           {sheet.logos.length > 0 && (
             <div className="logos">
               {sheet.logos.map((src, i) => (
@@ -90,7 +96,7 @@ export function SheetBoxes({ zoneId }: { zoneId: string | null }) {
         </div>
       )}
       {zone && (
-        <div className={`sheet-box title ${page.title}`}>
+        <div className={`sheet-box title ${page.title}`} style={scaled(page.title)}>
           {zoneTitle(zone).map((l) => (
             <div key={l}>{l}</div>
           ))}
@@ -107,9 +113,10 @@ export function SheetOverlay() {
 }
 
 /** Scala grafica in millimetri di carta, con una lunghezza "tonda" (1, 2, 5, 10, 20, 50… m). */
-function ScaleBar({ metersPerMm, scale }: { metersPerMm: number; scale?: number }) {
+function ScaleBar({ metersPerMm, scale, widthMm }: { metersPerMm: number; scale?: number; widthMm: number }) {
   const ratio = scale ?? Math.round(metersPerMm * 100) * 10;
-  const target = 60 * metersPerMm;
+  // Lunga circa il 14% del foglio, come in A3, su qualsiasi formato.
+  const target = 0.14 * widthMm * metersPerMm;
   const pow = Math.pow(10, Math.floor(Math.log10(target)));
   const nice = [1, 2, 5, 10].map((f) => f * pow).filter((v) => v <= target).pop() ?? pow;
   const mm = nice / metersPerMm;
@@ -142,7 +149,7 @@ export function PrintPages({ pages, paper }: { pages: PrintPage[]; paper: Paper 
           <div className="page-frame" style={{ inset: `${FRAME_MM}mm` }}>
             <img className="page-map" src={p.image} alt="" />
             <SheetBoxes zoneId={p.zoneId} />
-            <ScaleBar metersPerMm={p.metersPerMm} scale={p.scale} />
+            <ScaleBar metersPerMm={p.metersPerMm} scale={p.scale} widthMm={mapMm(paper)[0]} />
             {basemap !== 'none' && <div className="credits">{BASEMAP_CREDITS[basemap]}</div>}
           </div>
           <span className="fold top" style={{ height: `${FRAME_MM}mm` }} />
@@ -216,8 +223,11 @@ export function SheetPanel({ onPrint, onPrintAll }: { onPrint: () => void; onPri
         <label>
           Formato
           <select value={sv.paper} onChange={(e) => st.setSheetView({ ...sv, paper: e.target.value as Paper })}>
-            <option value="A3">A3</option>
-            <option value="A2">A2</option>
+            {PAPERS.map((p) => (
+              <option key={p} value={p}>
+                {p} ({PAPER_MM[p][0]}×{PAPER_MM[p][1]} mm)
+              </option>
+            ))}
           </select>
         </label>
       </div>
@@ -307,6 +317,8 @@ export function SheetPanel({ onPrint, onPrintAll }: { onPrint: () => void; onPri
         </button>
       </div>
 
+      <TextSizePanel paper={sv.paper} />
+
       <h4>Testi e loghi (uguali in tutte le tavole)</h4>
       <div className="logo-list">
         {sheet.logos.map((src, i) => (
@@ -336,5 +348,41 @@ export function SheetPanel({ onPrint, onPrintAll }: { onPrint: () => void; onPri
       </label>
       <button onClick={() => st.setSheetView(null)}>Chiudi anteprima</button>
     </aside>
+  );
+}
+
+const TEXT_ROWS: [keyof TextSizes, string, number][] = [
+  // [chiave, nome, misura base in px a foglio di riferimento]
+  ['groups', 'Piazzole (numeri e misure)', 14],
+  ['zones', 'Etichette “AREA” (complessivo)', 12],
+  ['notes', 'Scritte dei disegni', 16],
+  ['boxes', 'Riquadro info e titolo area', 0],
+];
+
+/** Dimensione dei testi: uguale in mappa, anteprima e stampa, per tutte le tavole. */
+function TextSizePanel({ paper }: { paper: Paper }) {
+  const saved = useStore((s) => s.project.sheet?.text);
+  const text = { ...DEFAULT_TEXT, ...saved };
+  const st = useStore.getState();
+  const set = (key: keyof TextSizes, v: number) => st.updateSheet({ text: { ...text, [key]: Math.round(v * 100) / 100 } });
+  // Altezza indicativa sulla carta: i testi seguono la larghezza del foglio.
+  const mmPerPx = mapMm(paper)[0] / SHEET_REF_WIDTH;
+  return (
+    <>
+      <h4>Dimensione testi (tutte le tavole)</h4>
+      {TEXT_ROWS.map(([key, label, base]) => (
+        <label key={key} className="text-size">
+          <span>
+            {label}: <b>{Math.round(text[key] * 100)}%</b>
+            {base > 0 && <span className="muted"> ≈ {(base * text[key] * mmPerPx * 0.72).toFixed(1)} mm in {paper}</span>}
+          </span>
+          <input type="range" min={0.4} max={3} step={0.05} value={text[key]} onChange={(e) => set(key, Number(e.target.value))} />
+        </label>
+      ))}
+      <button className="small" onClick={() => st.updateSheet({ text: { ...DEFAULT_TEXT } })}>
+        Testi a 100%
+      </button>
+      <p className="muted">I testi crescono insieme al foglio: in A0 sono grandi come in A3 rispetto alla carta. Se in A0 li vuoi più piccoli, abbassali qui.</p>
+    </>
   );
 }

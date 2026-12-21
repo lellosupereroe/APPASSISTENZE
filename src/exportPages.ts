@@ -17,7 +17,8 @@ export interface PrintPage {
 
 const MM_TO_PX = 96 / 25.4;
 /** Fattore di risoluzione: il foglio viene disegnato più grande dello schermo per una stampa nitida. */
-const QUALITY: Record<Paper, number> = { A3: 2, A2: 1.5 };
+// Circa 3200-4500 px di larghezza per pagina: nitido senza superare i limiti del browser.
+const QUALITY: Record<Paper, number> = { A4: 3, A3: 2, A2: 1.5, A1: 1.25, A0: 1 };
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

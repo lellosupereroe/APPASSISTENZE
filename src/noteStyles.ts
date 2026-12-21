@@ -7,6 +7,8 @@ import type { Coord, Note } from './types';
 
 export interface NoteCtx {
   k: number;
+  /** Scala dei testi (k per il moltiplicatore scelto). */
+  tk: number;
   selectedId: string | null;
   /** In una tavola di singola zona i disegni "solo complessivo" sono nascosti. */
   hideOverviewOnly: boolean;
@@ -95,17 +97,17 @@ export function noteStyle(n: Note, resolution: number, ctx: NoteCtx): Style[] {
       }),
     );
   } else if (n.kind === 'label') {
-    styles.push(new Style({ geometry: new Point(n.coords[0]), text: boxText(n.text, n.size, k) }));
+    styles.push(new Style({ geometry: new Point(n.coords[0]), text: boxText(n.text, n.size, ctx.tk) }));
   } else if (n.kind === 'callout' && n.coords.length >= 2) {
     styles.push(
       new Style({ geometry: wedge(n.coords[0], n.coords[1], 13 * k * resolution), fill: new Fill({ color: n.color }) }),
-      new Style({ geometry: new Point(n.coords[0]), text: boxText(n.text, n.size, k) }),
+      new Style({ geometry: new Point(n.coords[0]), text: boxText(n.text, n.size, ctx.tk) }),
     );
   } else if (n.kind === 'co') {
     styles.push(
       new Style({ geometry: new Point(n.coords[0]), image: new Icon({ src: coIcon(n.color), scale: 0.42 * k }) }),
     );
-    if (n.text) styles.push(new Style({ geometry: new Point(n.coords[0]), text: boxText(n.text, n.size, k, 24 + n.size) }));
+    if (n.text) styles.push(new Style({ geometry: new Point(n.coords[0]), text: boxText(n.text, n.size, ctx.tk, ((24 + n.size) * k) / ctx.tk) }));
   }
   if (selected) styles.push(vertexStyle(n));
   return styles;
