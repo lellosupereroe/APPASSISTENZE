@@ -8,7 +8,17 @@ Programma per organizzare il **parco assistenze** di un rally: un po' CAD, un po
 
 Per ora è una web app. In futuro potrà diventare un'app desktop (per esempio con Tauri) riusando lo stesso codice.
 
-## Avvio
+## Provarla subito (senza installare niente)
+
+Scarica il file **`AppAssistenze.html`** da questo repository (aprilo su GitHub e premi il pulsante "Download raw file") e aprilo con un doppio clic in Chrome o Edge. Funziona tutto, anche senza internet.
+
+Per rigenerare quel file dopo una modifica al codice:
+
+```bash
+npm run build:html
+```
+
+## Avvio per sviluppare
 
 Serve [Node.js](https://nodejs.org) 20 o più recente.
 

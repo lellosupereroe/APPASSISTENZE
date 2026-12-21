@@ -30,3 +30,6 @@ dist-ssr
 *.tiff
 *.dwg
 progetto*.json
+
+# Build in un solo file (il risultato finale è AppAssistenze.html)
+dist-html
