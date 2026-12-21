@@ -362,10 +362,14 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
     draw.on('drawend', (e) => {
       const ring = (e.feature.getGeometry() as Polygon).getCoordinates()[0] as Coord[];
       const st = useStore.getState();
-      const name = window.prompt('Nome della zona (es. ROSALPINA):', '')?.trim().toUpperCase();
-      if (name) {
-        st.addZone({ id: newId(), name, color: ZONE_COLORS[st.project.zones.length % ZONE_COLORS.length], coords: ring.slice(0, -1) });
+      let typed: string | null = null;
+      try {
+        typed = window.prompt('Nome della zona (es. ROSALPINA):', '');
+      } catch {
+        // Alcuni ambienti (anteprime) bloccano prompt(): si usa un nome provvisorio.
       }
+      const name = (typed ?? '').trim().toUpperCase() || `ZONA ${st.project.zones.length + 1}`;
+      st.addZone({ id: newId(), name, color: ZONE_COLORS[st.project.zones.length % ZONE_COLORS.length], coords: ring.slice(0, -1) });
       onModeChange('select');
     });
     map.addInteraction(draw);
