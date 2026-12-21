@@ -1,0 +1,194 @@
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  background: #1f2933;
+  color: #fff;
+}
+.toolbar .brand { margin-right: 4px; }
+.toolbar .group { display: flex; gap: 4px; align-items: center; padding-left: 10px; border-left: 1px solid #3e4c59; }
+.toolbar .project-name { width: 170px; background: #323f4b; color: #fff; border-color: #3e4c59; }
+.toolbar .seg { display: flex; }
+.toolbar .seg button { border-radius: 0; }
+.toolbar .seg button:first-child { border-radius: 4px 0 0 4px; }
+.toolbar .seg button:last-child { border-radius: 0 4px 4px 0; }
+.toolbar .opacity { display: flex; align-items: center; gap: 4px; font-size: 12px; }
+.toolbar .opacity input { width: 80px; }
+
+button {
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 10px;
+  border: 1px solid #9aa5b1;
+  background: #f5f7fa;
+  color: #1f2933;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:hover { background: #e4e7eb; }
+button.active { background: #1a4bff; border-color: #1a4bff; color: #fff; }
+button.primary { background: #1a4bff; border-color: #1a4bff; color: #fff; }
+button.primary:hover { background: #0f36cc; }
+button.danger { color: #b00020; border-color: #e3a1aa; }
+button.ghost { background: transparent; color: #cbd2d9; border-style: dashed; }
+button.small { font-size: 12px; padding: 2px 8px; }
+
+input, select, textarea {
+  font: inherit;
+  font-size: 13px;
+  padding: 2px 4px;
+  border: 1px solid #cbd2d9;
+  border-radius: 3px;
+  background: #fff;
+  box-sizing: border-box;
+}
+
+.message {
+  padding: 6px 12px;
+  background: #fff3c4;
+  border-bottom: 1px solid #e9d68a;
+  font-size: 13px;
+  cursor: pointer;
+}
+.message.info { background: #e6f0ff; border-color: #b6ceff; cursor: default; }
+.muted { color: #7b8794; font-weight: normal; }
+
+.main {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.print-sheet {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+}
+.map {
+  position: absolute;
+  inset: 0;
+  background: #f0f0f0;
+}
+.drawing .map { cursor: crosshair; }
+
+.inspector {
+  width: 290px;
+  padding: 10px 12px;
+  overflow-y: auto;
+  border-left: 1px solid #cbd2d9;
+  background: #fafbfc;
+  font-size: 13px;
+}
+.inspector h3 { margin: 0 0 10px; font-size: 16px; }
+.inspector h3 small { color: #d00000; font-weight: normal; }
+.inspector h4 { margin: 14px 0 6px; font-size: 13px; }
+.inspector label { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; color: #52606d; font-size: 12px; }
+.inspector label input, .inspector label textarea { font-size: 13px; color: #1f2933; }
+.inspector .row { display: flex; gap: 8px; }
+.inspector .row label { flex: 1; }
+.inspector .buttons { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.inspector .vlist { list-style: none; padding: 0; margin: 0 0 10px; }
+.inspector .vlist li { padding: 3px 0; border-bottom: 1px solid #e4e7eb; }
+.inspector .vlist li.ritirato { text-decoration: line-through; color: #9aa5b1; }
+.inspector .note { color: #8a5a00; font-size: 12px; }
+.inspector .help { padding-left: 18px; line-height: 1.5; color: #3e4c59; }
+kbd { border: 1px solid #9aa5b1; border-radius: 3px; padding: 0 4px; font-size: 11px; background: #fff; }
+
+.tables {
+  height: 36vh;
+  display: flex;
+  flex-direction: column;
+  border-top: 2px solid #cbd2d9;
+  background: #fff;
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 4px 8px;
+  background: #f5f7fa;
+  border-bottom: 1px solid #cbd2d9;
+}
+.tabs .filter { margin-left: 12px; width: 200px; }
+.tabs .check { font-size: 12px; display: flex; align-items: center; gap: 4px; }
+.table-wrap { flex: 1; overflow: auto; }
+table { border-collapse: collapse; font-size: 12.5px; width: 100%; }
+th {
+  position: sticky;
+  top: 0;
+  background: #e4e7eb;
+  text-align: left;
+  padding: 4px 6px;
+  font-weight: 600;
+  z-index: 1;
+}
+td { padding: 1px 4px; border-bottom: 1px solid #eef0f2; vertical-align: middle; }
+td input, td select { border-color: transparent; background: transparent; width: 100%; min-width: 60px; }
+td input:hover, td select:hover, td input:focus, td select:focus { border-color: #cbd2d9; background: #fff; }
+td input.w-code { width: 60px; min-width: 50px; }
+td input.w-num { width: 64px; min-width: 50px; }
+td input.w-size { width: 70px; }
+td input.w-note { min-width: 220px; }
+td.right { text-align: right; white-space: nowrap; }
+td.nowrap { white-space: nowrap; }
+td.warn { color: #b00020; font-size: 12px; }
+td.actions { white-space: nowrap; text-align: right; }
+tr.selected td { background: #e6edff; }
+tr.ritirato td { color: #9aa5b1; text-decoration: line-through; }
+tr.ritirato td input { color: #9aa5b1; }
+tr.verificare td { background: #fff8e1; }
+tbody tr:hover td { background: #f5f8ff; }
+
+.modal-bg {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+.modal { background: #fff; border-radius: 6px; padding: 16px 20px; width: 380px; font-size: 13px; }
+.modal h3 { margin-top: 0; }
+.modal label { display: flex; flex-direction: column; gap: 3px; margin-bottom: 10px; }
+.modal .buttons { display: flex; justify-content: flex-end; gap: 6px; }
+
+.cartouche { display: none; }
+
+/* ---------- Stampa ---------- */
+@media print {
+  body.printing .toolbar,
+  body.printing .message,
+  body.printing .inspector,
+  body.printing .tables,
+  body.printing .ol-zoom,
+  body.printing .ol-attribution { display: none !important; }
+}
+body.printing .app { height: auto; }
+body.printing .print-sheet {
+  flex: none;
+  box-sizing: border-box;
+  border: 0.5mm solid #000;
+  background: #fff;
+}
+body.printing .cartouche {
+  display: block;
+  position: absolute;
+  right: 6mm;
+  bottom: 6mm;
+  background: #fff;
+  border: 0.4mm solid #000;
+  padding: 2mm 4mm;
+  font-size: 11px;
+  z-index: 5;
+}
+body.printing .cartouche .c-title { font-weight: bold; font-size: 14px; }
+body.printing .ol-scale-line, body.printing .ol-scale-bar { left: 6mm; bottom: 6mm; }

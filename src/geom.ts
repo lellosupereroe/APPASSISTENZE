@@ -1,0 +1,133 @@
+import type { Coord, Group, Placement, Zone } from './types';
+
+const DEG = Math.PI / 180;
+
+/** Angoli del rettangolo della piazzola, in senso antiorario, a partire da quello in basso a sinistra. */
+export function rectCorners(p: Placement, length: number, width: number): Coord[] {
+  const c = Math.cos(p.rot * DEG);
+  const s = Math.sin(p.rot * DEG);
+  const hl = length / 2;
+  const hw = width / 2;
+  const local: Coord[] = [
+    [-hl, -hw],
+    [hl, -hw],
+    [hl, hw],
+    [-hl, hw],
+  ];
+  return local.map(([lx, ly]) => [p.x + lx * c - ly * s, p.y + lx * s + ly * c]);
+}
+
+export function groupCorners(g: Group): Coord[] | null {
+  return g.pos ? rectCorners(g.pos, g.length, g.width) : null;
+}
+
+/** Legge una misura tipo "42x8,5", "26X10", "8 x 25" → [lunghezza, profondità]. */
+export function parseSize(text: string | null | undefined): [number, number] | null {
+  if (!text) return null;
+  const m = String(text)
+    .replace(/,/g, '.')
+    .match(/(\d+(?:\.\d+)?)\s*[xX×*]\s*(\d+(?:\.\d+)?)/);
+  if (!m) return null;
+  const a = parseFloat(m[1]);
+  const b = parseFloat(m[2]);
+  if (!(a > 0 && b > 0)) return null;
+  // Il lato lungo è la lunghezza (lungo la strada).
+  return a >= b ? [a, b] : [b, a];
+}
+
+export function formatM(n: number): string {
+  return n.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+export function formatSize(length: number, width: number): string {
+  const f = (n: number) => n.toLocaleString('it-IT', { maximumFractionDigits: 2 });
+  return `${f(length)}x${f(width)}`;
+}
+
+export function polygonArea(coords: Coord[]): number {
+  let a = 0;
+  for (let i = 0; i < coords.length; i++) {
+    const [x1, y1] = coords[i];
+    const [x2, y2] = coords[(i + 1) % coords.length];
+    a += x1 * y2 - x2 * y1;
+  }
+  return Math.abs(a) / 2;
+}
+
+export function centroid(coords: Coord[]): Coord {
+  const n = coords.length || 1;
+  const sx = coords.reduce((s, c) => s + c[0], 0);
+  const sy = coords.reduce((s, c) => s + c[1], 0);
+  return [sx / n, sy / n];
+}
+
+export function pointInPolygon([x, y]: Coord, poly: Coord[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** Sovrapposizione tra due poligoni convessi (teorema dell'asse separatore). Tolleranza in metri. */
+export function convexOverlap(a: Coord[], b: Coord[], tol = 0.05): boolean {
+  for (const poly of [a, b]) {
+    for (let i = 0; i < poly.length; i++) {
+      const [x1, y1] = poly[i];
+      const [x2, y2] = poly[(i + 1) % poly.length];
+      const nx = y1 - y2;
+      const ny = x2 - x1;
+      const len = Math.hypot(nx, ny) || 1;
+      const proj = (p: Coord[]) => {
+        let min = Infinity;
+        let max = -Infinity;
+        for (const [x, y] of p) {
+          const v = (x * nx + y * ny) / len;
+          if (v < min) min = v;
+          if (v > max) max = v;
+        }
+        return [min, max];
+      };
+      const [amin, amax] = proj(a);
+      const [bmin, bmax] = proj(b);
+      if (amax - tol <= bmin || bmax - tol <= amin) return false;
+    }
+  }
+  return true;
+}
+
+export interface Problems {
+  overlaps: Map<string, string[]>;
+  outside: Set<string>;
+}
+
+/** Controlla piazzole sovrapposte e piazzole fuori dalla propria zona. */
+export function findProblems(groups: Group[], zones: Zone[]): Problems {
+  const placed = groups
+    .map((g) => ({ g, c: groupCorners(g) }))
+    .filter((x): x is { g: Group; c: Coord[] } => x.c !== null);
+  const overlaps = new Map<string, string[]>();
+  for (let i = 0; i < placed.length; i++) {
+    for (let j = i + 1; j < placed.length; j++) {
+      if (convexOverlap(placed[i].c, placed[j].c)) {
+        const a = placed[i].g.code;
+        const b = placed[j].g.code;
+        overlaps.set(a, [...(overlaps.get(a) ?? []), b]);
+        overlaps.set(b, [...(overlaps.get(b) ?? []), a]);
+      }
+    }
+  }
+  const outside = new Set<string>();
+  for (const { g, c } of placed) {
+    const zone = zones.find((z) => sameName(z.name, g.area));
+    if (!zone || zone.coords.length < 3) continue;
+    if (!c.every((p) => pointInPolygon(p, zone.coords))) outside.add(g.code);
+  }
+  return { overlaps, outside };
+}
+
+export function sameName(a: string, b: string): boolean {
+  return a.trim().toUpperCase() === b.trim().toUpperCase();
+}

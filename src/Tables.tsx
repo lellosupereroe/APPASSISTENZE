@@ -1,0 +1,326 @@
+import { useMemo, useState } from 'react';
+import { useStore, groupNumbers, newId } from './store';
+import { placeGroup, zoomToGroup } from './actions';
+import { findProblems, formatM, polygonArea, sameName } from './geom';
+import { mapApi } from './mapApi';
+import type { Group, Vehicle, VehicleStatus } from './types';
+
+type Tab = 'gruppi' | 'vetture' | 'zone';
+
+const matches = (filter: string, ...fields: unknown[]) =>
+  !filter || fields.some((f) => String(f ?? '').toLowerCase().includes(filter.toLowerCase()));
+
+function num(value: string): number {
+  return parseFloat(value.replace(',', '.'));
+}
+
+export default function Tables() {
+  const [tab, setTab] = useState<Tab>('gruppi');
+  const [filter, setFilter] = useState('');
+  const [onlyTodo, setOnlyTodo] = useState(false);
+  const project = useStore((s) => s.project);
+  const selection = useStore((s) => s.selection);
+  const st = useStore.getState();
+  const problems = useMemo(() => findProblems(project.groups, project.zones), [project.groups, project.zones]);
+  const areaNames = useMemo(
+    () => [...new Set([...project.zones.map((z) => z.name), ...project.groups.map((g) => g.area)].filter(Boolean))].sort(),
+    [project.zones, project.groups],
+  );
+
+  const placed = project.groups.filter((g) => g.pos).length;
+
+  return (
+    <div className="tables">
+      <div className="tabs">
+        <button className={tab === 'gruppi' ? 'active' : ''} onClick={() => setTab('gruppi')}>
+          Gruppi ({placed}/{project.groups.length} posizionati)
+        </button>
+        <button className={tab === 'vetture' ? 'active' : ''} onClick={() => setTab('vetture')}>
+          Vetture ({project.vehicles.length})
+        </button>
+        <button className={tab === 'zone' ? 'active' : ''} onClick={() => setTab('zone')}>
+          Zone e riepilogo ({project.zones.length})
+        </button>
+        <input className="filter" placeholder="Cerca…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        {tab === 'gruppi' && (
+          <>
+            <label className="check">
+              <input type="checkbox" checked={onlyTodo} onChange={(e) => setOnlyTodo(e.target.checked)} /> solo da posizionare
+            </label>
+            <button
+              onClick={() => {
+                const n = project.groups.length + 1;
+                let code = String(n).padStart(3, '0');
+                while (project.groups.some((g) => g.code === code)) code += '_';
+                st.addGroup({ code, displayCode: code, team: '', length: 10, width: 8, area: '', note: '' });
+              }}
+            >
+              + Gruppo
+            </button>
+          </>
+        )}
+        {tab === 'vetture' && (
+          <button
+            onClick={() =>
+              st.addVehicle({
+                id: newId(),
+                num: null,
+                team: '',
+                noleggiatore: '',
+                priority: 'M',
+                driver1: '',
+                driver2: '',
+                make: '',
+                model: '',
+                scuderia: '',
+                size: '',
+                groupCode: '',
+                area: '',
+                referente: '',
+                tel: '',
+                note: '',
+                status: 'attivo',
+              })
+            }
+          >
+            + Vettura
+          </button>
+        )}
+      </div>
+
+      <div className="table-wrap">
+        {tab === 'gruppi' && (
+          <table>
+            <thead>
+              <tr>
+                <th>GRP</th>
+                <th>Team</th>
+                <th>Lungh.</th>
+                <th>Prof.</th>
+                <th>m²</th>
+                <th>Area</th>
+                <th>Numeri</th>
+                <th>Avvisi</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {project.groups
+                .filter((g) => !onlyTodo || !g.pos)
+                .filter((g) => matches(filter, g.displayCode, g.team, g.area, g.label, groupNumbers(g, project.vehicles).join(' ')))
+                .map((g) => {
+                  const warn: string[] = [];
+                  if (problems.overlaps.has(g.code)) warn.push(`sovrapposta a ${problems.overlaps.get(g.code)!.join(', ')}`);
+                  if (problems.outside.has(g.code)) warn.push('fuori zona');
+                  if (g.sizeVariants) warn.push(`misure diverse: ${g.sizeVariants.join(' / ')}`);
+                  const isSel = selection?.kind === 'group' && selection.code === g.code;
+                  return (
+                    <tr key={g.code} className={isSel ? 'selected' : ''} onClick={() => st.select({ kind: 'group', code: g.code })}>
+                      <td>
+                        <input className="w-code" value={g.displayCode} onChange={(e) => st.updateGroup(g.code, { displayCode: e.target.value })} />
+                      </td>
+                      <td>
+                        <input value={g.label ?? g.team} onChange={(e) => st.updateGroup(g.code, g.label ? { label: e.target.value } : { team: e.target.value })} />
+                      </td>
+                      <td>
+                        <input className="w-num" type="number" step="0.5" value={g.length} onChange={(e) => num(e.target.value) > 0 && st.updateGroup(g.code, { length: num(e.target.value) })} />
+                      </td>
+                      <td>
+                        <input className="w-num" type="number" step="0.5" value={g.width} onChange={(e) => num(e.target.value) > 0 && st.updateGroup(g.code, { width: num(e.target.value) })} />
+                      </td>
+                      <td className="right">{formatM(g.length * g.width)}</td>
+                      <td>
+                        <AreaSelect value={g.area} options={areaNames} onChange={(area) => st.updateGroup(g.code, { area })} />
+                      </td>
+                      <td>{groupNumbers(g, project.vehicles).join(' ')}</td>
+                      <td className="warn">{warn.join(' · ')}</td>
+                      <td className="actions">
+                        {g.pos ? (
+                          <button onClick={(e) => (e.stopPropagation(), zoomToGroup(g))}>Vai</button>
+                        ) : (
+                          <button className="primary" onClick={(e) => (e.stopPropagation(), placeGroup(g))}>
+                            Posiziona
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+            </tbody>
+          </table>
+        )}
+
+        {tab === 'vetture' && (
+          <table>
+            <thead>
+              <tr>
+                <th>Num.</th>
+                <th>Team assistenza</th>
+                <th>Prio</th>
+                <th>Conduttore 1</th>
+                <th>Conduttore 2</th>
+                <th>Vettura</th>
+                <th>Misura rich.</th>
+                <th>GRP</th>
+                <th>Area</th>
+                <th>Stato</th>
+                <th>Note</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {project.vehicles
+                .filter((v) => matches(filter, v.num, v.team, v.driver1, v.driver2, v.groupCode, v.area, v.note, v.scuderia, v.noleggiatore))
+                .map((v) => (
+                  <VehicleRow key={v.id} v={v} groups={project.groups} areaNames={areaNames} />
+                ))}
+            </tbody>
+          </table>
+        )}
+
+        {tab === 'zone' && (
+          <table>
+            <thead>
+              <tr>
+                <th>Zona</th>
+                <th>Colore</th>
+                <th>Superficie zona</th>
+                <th>Gruppi</th>
+                <th>m² richiesti</th>
+                <th>Posizionati</th>
+                <th>Problemi</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {areaNames
+                .filter((name) => matches(filter, name))
+                .map((name) => {
+                  const zone = project.zones.find((z) => sameName(z.name, name));
+                  const gs = project.groups.filter((g) => sameName(g.area, name));
+                  const req = gs.reduce((s, g) => s + g.length * g.width, 0);
+                  const nProb = gs.filter((g) => problems.overlaps.has(g.code) || problems.outside.has(g.code)).length;
+                  const isSel = zone && selection?.kind === 'zone' && selection.id === zone.id;
+                  return (
+                    <tr key={name} className={isSel ? 'selected' : ''}>
+                      <td>
+                        {zone ? (
+                          <input value={zone.name} onChange={(e) => st.updateZone(zone.id, { name: e.target.value.toUpperCase() })} />
+                        ) : (
+                          <span>
+                            {name} <em className="muted">(non disegnata)</em>
+                          </span>
+                        )}
+                      </td>
+                      <td>{zone && <input type="color" value={zone.color} onChange={(e) => st.updateZone(zone.id, { color: e.target.value })} />}</td>
+                      <td className="right">{zone ? `${formatM(polygonArea(zone.coords))} m²` : '–'}</td>
+                      <td className="right">{gs.length}</td>
+                      <td className="right">{formatM(req)} m²</td>
+                      <td className="right">
+                        {gs.filter((g) => g.pos).length}/{gs.length}
+                      </td>
+                      <td className="warn">{nProb ? `${nProb} da sistemare` : ''}</td>
+                      <td className="actions">
+                        {zone && (
+                          <button
+                            onClick={() => {
+                              mapApi.fit(zone.coords);
+                              st.select({ kind: 'zone', id: zone.id });
+                            }}
+                          >
+                            Vai
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function AreaSelect({ value, options, onChange }: { value: string; options: string[]; onChange: (v: string) => void }) {
+  const all = value && !options.includes(value) ? [value, ...options] : options;
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">—</option>
+      {all.map((o) => (
+        <option key={o} value={o}>
+          {o}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function VehicleRow({ v, groups, areaNames }: { v: Vehicle; groups: Group[]; areaNames: string[] }) {
+  const st = useStore.getState();
+  const up = (patch: Partial<Vehicle>) => st.updateVehicle(v.id, patch);
+  return (
+    <tr className={v.status === 'ritirato' ? 'ritirato' : v.status === 'da verificare' ? 'verificare' : ''}>
+      <td>
+        <input className="w-num" type="number" value={v.num ?? ''} onChange={(e) => up({ num: e.target.value === '' ? null : parseInt(e.target.value, 10) })} />
+      </td>
+      <td>
+        <input value={v.team} onChange={(e) => up({ team: e.target.value })} />
+      </td>
+      <td>
+        <select value={v.priority} onChange={(e) => up({ priority: e.target.value as Vehicle['priority'] })}>
+          <option value="">–</option>
+          <option value="M">M</option>
+          <option value="S">S</option>
+          <option value="GM">GM</option>
+        </select>
+      </td>
+      <td>
+        <input value={v.driver1} onChange={(e) => up({ driver1: e.target.value })} />
+      </td>
+      <td>
+        <input value={v.driver2} onChange={(e) => up({ driver2: e.target.value })} />
+      </td>
+      <td className="nowrap">
+        {v.make} {v.model}
+      </td>
+      <td>
+        <input className="w-size" value={v.size} onChange={(e) => up({ size: e.target.value })} />
+      </td>
+      <td>
+        <select value={v.groupCode} onChange={(e) => up({ groupCode: e.target.value })}>
+          <option value="">—</option>
+          {groups.map((g) => (
+            <option key={g.code} value={g.code}>
+              {g.displayCode}
+              {g.label ? ` ${g.label}` : g.team ? ` ${g.team}` : ''}
+            </option>
+          ))}
+        </select>
+      </td>
+      <td>
+        <AreaSelect value={v.area} options={areaNames} onChange={(area) => up({ area })} />
+      </td>
+      <td>
+        <select value={v.status} onChange={(e) => up({ status: e.target.value as VehicleStatus })}>
+          <option value="attivo">attivo</option>
+          <option value="da verificare">da verificare</option>
+          <option value="ritirato">ritirato</option>
+        </select>
+      </td>
+      <td>
+        <input className="w-note" value={v.note} onChange={(e) => up({ note: e.target.value })} title={v.note} />
+      </td>
+      <td className="actions">
+        <button
+          className="danger"
+          title="Elimina vettura"
+          onClick={() => window.confirm(`Eliminare la vettura ${v.num ?? ''} ${v.driver1}?`) && st.deleteVehicle(v.id)}
+        >
+          ✕
+        </button>
+      </td>
+    </tr>
+  );
+}

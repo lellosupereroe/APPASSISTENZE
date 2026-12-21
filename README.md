@@ -1,3 +1,54 @@
 # AppAssistenze
 
-Gestione del parco assistenze del rally: mappa con foto aerea, piazzole e foglio di calcolo.
+Programma per organizzare il **parco assistenze** di un rally: un po' CAD, un po' foglio di calcolo.
+
+- **Mappa:** carichi la foto aerea (GeoTIFF), disegni le zone e posizioni le piazzole in metri reali.
+- **Tabelle:** gruppi assistenza (GRP), vetture e riepilogo per zona, collegati alla mappa.
+- **Stampa:** tavole per zona o complessivo, in versione *Dimensioni* (codice GRP e misure) o *Numeri* (numeri di gara), in A3 o A2.
+
+Per ora è una web app. In futuro potrà diventare un'app desktop (per esempio con Tauri) riusando lo stesso codice.
+
+## Avvio
+
+Serve [Node.js](https://nodejs.org) 20 o più recente.
+
+```bash
+npm install
+npm run dev
+```
+
+Poi apri http://localhost:5173 nel browser.
+
+## Come si usa
+
+1. **Foto GeoTIFF…**: carica la foto aerea georeferenziata, meglio se in coordinate metriche (es. UTM 32N / ETRS89).
+2. **Disegna zona**: clic sui vertici, doppio clic per chiudere, poi scrivi il nome (es. ROSALPINA).
+3. **Importa Excel…**: legge il foglio con le colonne `GRP` e `Dimensione piazzola` (lo stesso formato usato finora).
+   - Le vetture con lo stesso GRP diventano un gruppo con una sola piazzola.
+   - Ogni gommista (priorità `GM`) ha la sua piazzola.
+   - Le note con "RITIRATO" o "scheda mancante" diventano uno stato.
+4. Nella tabella **Gruppi** premi **Posiziona**: la piazzola compare al centro della sua zona. Trascinala con il mouse.
+   - Tasti `Q` / `E`: ruota di 5° (con `Shift` di 1°).
+   - Frecce: sposta di 0,10 m (con `Shift` di 1 m).
+   - `Canc`: toglie la piazzola dalla mappa.
+5. Le piazzole **sovrapposte** diventano viola. Quelle **fuori zona** hanno il bordo tratteggiato.
+6. **Stampa…**: scegli la zona, la versione e il formato. Per avere il PDF scegli "Salva come PDF" con margini "Nessuno".
+
+Il progetto si salva da solo nel browser. **Salva** scarica un file `.json` con zone, piazzole e dati, e **Apri…** lo riapre. La foto non è inclusa nel file e va ricaricata.
+
+## Dati personali
+
+Il file Excel delle iscrizioni contiene nomi e telefoni: **non va messo nel repository**. Il `.gitignore` esclude già `.xlsx`, `.tif` e i file di progetto. Per provare l'app senza dati reali usa **Carica esempio** (dati inventati).
+
+## Struttura del codice
+
+| File | Contenuto |
+| --- | --- |
+| `src/types.ts` | Modello dati: zone, gruppi, vetture |
+| `src/store.ts` | Stato dell'app (zustand), salvato nel browser |
+| `src/geom.ts` | Geometria: rettangoli ruotati, sovrapposizioni, aree |
+| `src/excel.ts` | Importazione ed esportazione Excel (SheetJS) |
+| `src/MapView.tsx` | Mappa OpenLayers: foto GeoTIFF, zone, piazzole, etichette |
+| `src/Tables.tsx` | Tabelle Gruppi / Vetture / Zone |
+| `src/Inspector.tsx` | Pannello proprietà dell'elemento selezionato |
+| `src/mapApi.ts` | Zoom e stampa |

@@ -1,0 +1,104 @@
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import type { Group, LabelMode, Placement, Project, Selection, Vehicle, Zone } from './types';
+
+export const ZONE_COLORS = ['#e8730c', '#1f7a1f', '#1f6fd1', '#c81fc8', '#4b2a9a', '#0aa39b', '#b8860b'];
+
+export function emptyProject(): Project {
+  return { version: 1, name: 'Nuovo progetto', crs: null, tiffName: null, zones: [], groups: [], vehicles: [] };
+}
+
+interface State {
+  project: Project;
+  /** Cambia ogni volta che si apre/crea/importa un progetto. */
+  loadId: number;
+  selection: Selection;
+  labelMode: LabelMode;
+  photoOpacity: number;
+  setProject: (p: Project) => void;
+  rename: (name: string) => void;
+  select: (s: Selection) => void;
+  setLabelMode: (m: LabelMode) => void;
+  setPhotoOpacity: (o: number) => void;
+  setCrs: (crs: string | null, tiffName: string | null) => void;
+  addZone: (z: Zone) => void;
+  updateZone: (id: string, patch: Partial<Zone>) => void;
+  deleteZone: (id: string) => void;
+  addGroup: (g: Group) => void;
+  updateGroup: (code: string, patch: Partial<Group>) => void;
+  placeGroup: (code: string, pos: Placement | undefined) => void;
+  deleteGroup: (code: string) => void;
+  updateVehicle: (id: string, patch: Partial<Vehicle>) => void;
+  addVehicle: (v: Vehicle) => void;
+  deleteVehicle: (id: string) => void;
+}
+
+const mapProject = (s: State, f: (p: Project) => Partial<Project>) => ({ project: { ...s.project, ...f(s.project) } });
+
+export const useStore = create<State>()(
+  persist(
+    (set) => ({
+      project: emptyProject(),
+      loadId: 0,
+      selection: null,
+      labelMode: 'dim',
+      photoOpacity: 0.6,
+      setProject: (project) => set((s) => ({ project, selection: null, loadId: s.loadId + 1 })),
+      rename: (name) => set((s) => mapProject(s, () => ({ name }))),
+      select: (selection) => set({ selection }),
+      setLabelMode: (labelMode) => set({ labelMode }),
+      setPhotoOpacity: (photoOpacity) => set({ photoOpacity }),
+      setCrs: (crs, tiffName) => set((s) => mapProject(s, () => ({ crs, tiffName }))),
+      addZone: (z) => set((s) => ({ ...mapProject(s, (p) => ({ zones: [...p.zones, z] })), selection: { kind: 'zone', id: z.id } })),
+      updateZone: (id, patch) =>
+        set((s) => mapProject(s, (p) => ({ zones: p.zones.map((z) => (z.id === id ? { ...z, ...patch } : z)) }))),
+      deleteZone: (id) =>
+        set((s) => ({ ...mapProject(s, (p) => ({ zones: p.zones.filter((z) => z.id !== id) })), selection: null })),
+      addGroup: (g) => set((s) => mapProject(s, (p) => ({ groups: [...p.groups, g] }))),
+      updateGroup: (code, patch) =>
+        set((s) =>
+          mapProject(s, (p) => {
+            const newCode = patch.code;
+            const renamed = newCode !== undefined && newCode !== code;
+            return {
+              groups: p.groups.map((g) => (g.code === code ? { ...g, ...patch } : g)),
+              vehicles: renamed ? p.vehicles.map((v) => (v.groupCode === code ? { ...v, groupCode: newCode } : v)) : p.vehicles,
+            };
+          }),
+        ),
+      placeGroup: (code, pos) =>
+        set((s) => mapProject(s, (p) => ({ groups: p.groups.map((g) => (g.code === code ? { ...g, pos } : g)) }))),
+      deleteGroup: (code) =>
+        set((s) => ({
+          ...mapProject(s, (p) => ({
+            groups: p.groups.filter((g) => g.code !== code),
+            vehicles: p.vehicles.map((v) => (v.groupCode === code ? { ...v, groupCode: '' } : v)),
+          })),
+          selection: null,
+        })),
+      updateVehicle: (id, patch) =>
+        set((s) => mapProject(s, (p) => ({ vehicles: p.vehicles.map((v) => (v.id === id ? { ...v, ...patch } : v)) }))),
+      addVehicle: (v) => set((s) => mapProject(s, (p) => ({ vehicles: [...p.vehicles, v] }))),
+      deleteVehicle: (id) => set((s) => mapProject(s, (p) => ({ vehicles: p.vehicles.filter((v) => v.id !== id) }))),
+    }),
+    {
+      name: 'appassistenze-progetto',
+      partialize: (s) => ({ project: s.project, labelMode: s.labelMode, photoOpacity: s.photoOpacity }),
+    },
+  ),
+);
+
+export function newId(): string {
+  return crypto.randomUUID();
+}
+
+/** Numeri di gara (o etichetta) da mostrare nella piazzola in tavola Num. */
+export function groupNumbers(g: Group, vehicles: Vehicle[]): string[] {
+  if (g.label) return [g.label];
+  return vehicles
+    .filter((v) => v.groupCode === g.code && v.status !== 'ritirato')
+    .map((v) => v.num)
+    .filter((n): n is number => n !== null)
+    .sort((a, b) => a - b)
+    .map(String);
+}

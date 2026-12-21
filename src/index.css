@@ -1,0 +1,8 @@
+:root {
+  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px;
+  color: #1f2933;
+  background: #fff;
+  color-scheme: light;
+}
+html, body, #root { margin: 0; height: 100%; }
