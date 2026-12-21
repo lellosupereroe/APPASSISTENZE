@@ -4,7 +4,7 @@ Programma per organizzare il **parco assistenze** di un rally: un po' CAD, un po
 
 - **Mappa:** carichi la foto aerea (GeoTIFF), disegni le zone e posizioni le piazzole in metri reali.
 - **Tabelle:** gruppi assistenza (GRP), vetture e riepilogo per zona, collegati alla mappa.
-- **Gruppi automatici dal team:** nella tabella Vetture scrivi il team di assistenza (con i suggerimenti dei team già presenti): la vettura entra nel gruppo di quel team, oppure ne nasce uno nuovo con il primo codice libero. Correggere il nome di un team rimasto da solo rinomina il suo gruppo (tiene posizione e codice); un gruppo rimasto vuoto sparisce se non è ancora sulla mappa, altrimenti resta con l'avviso “nessuna vettura”. Rinominare il team nella tabella Gruppi lo cambia a tutte le sue vetture. I gommisti (GM) hanno sempre una piazzola ciascuno.
+- **Gruppi automatici dal team:** nella tabella “1. Vetture” scrivi chi fa assistenza (con i suggerimenti dei team già presenti): la vettura entra nel gruppo di quel team, oppure ne nasce uno nuovo con il primo codice libero. Correggere il nome di un team rimasto da solo rinomina il suo gruppo (tiene posizione e codice); un gruppo rimasto vuoto sparisce se non è ancora sulla mappa, altrimenti resta con l'avviso “nessuna vettura”. Rinominare l'assistenza nella tabella “2. Gruppi per assistenza” la cambia a tutte le sue vetture. I gommisti (GM) hanno sempre una piazzola ciascuno.
 - **Stampa:** tavole per zona o complessivo, in versione *Dimensioni* (codice GRP e misure) o *Numeri* (numeri di gara), in A4, A3, A2, A1 o A0.
 
 Per ora è una web app. In futuro potrà diventare un'app desktop (per esempio con Tauri) riusando lo stesso codice.

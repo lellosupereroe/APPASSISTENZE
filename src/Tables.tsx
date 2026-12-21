@@ -14,7 +14,7 @@ function num(value: string): number {
 }
 
 export default function Tables({ full = false }: { full?: boolean }) {
-  const [tab, setTab] = useState<Tab>('gruppi');
+  const [tab, setTab] = useState<Tab>('vetture');
   const [filter, setFilter] = useState('');
   const [onlyTodo, setOnlyTodo] = useState(false);
   const project = useStore((s) => s.project);
@@ -35,14 +35,15 @@ export default function Tables({ full = false }: { full?: boolean }) {
   return (
     <div className={full ? 'tables full' : 'tables'}>
       <div className="tabs">
-        <button className={tab === 'gruppi' ? 'active' : ''} onClick={() => setTab('gruppi')}>
-          Gruppi ({placed}/{project.groups.length} posizionati)
-        </button>
+        {/* Prima le vetture (le iscrizioni), poi i gruppi che nascono dalla loro assistenza. */}
         <button className={tab === 'vetture' ? 'active' : ''} onClick={() => setTab('vetture')}>
-          Vetture ({project.vehicles.length})
+          1. Vetture ({project.vehicles.length})
+        </button>
+        <button className={tab === 'gruppi' ? 'active' : ''} onClick={() => setTab('gruppi')}>
+          2. Gruppi per assistenza ({placed}/{project.groups.length} posizionati)
         </button>
         <button className={tab === 'zone' ? 'active' : ''} onClick={() => setTab('zone')}>
-          Zone e riepilogo ({project.zones.length})
+          3. Zone e riepilogo ({project.zones.length})
         </button>
         <input className="filter" placeholder="Cerca…" value={filter} onChange={(e) => setFilter(e.target.value)} />
         {tab === 'gruppi' && (
@@ -111,7 +112,7 @@ export default function Tables({ full = false }: { full?: boolean }) {
             <thead>
               <tr>
                 <th>GRP</th>
-                <th>Team</th>
+                <th>Assistenza</th>
                 <th>Lungh.</th>
                 <th>Prof.</th>
                 <th>m²</th>
@@ -177,7 +178,7 @@ export default function Tables({ full = false }: { full?: boolean }) {
             <thead>
               <tr>
                 <th>Num.</th>
-                <th>Team assistenza</th>
+                <th>Assistenza</th>
                 <th>Prio</th>
                 <th>Conduttore 1</th>
                 <th>Conduttore 2</th>
@@ -332,7 +333,7 @@ function VehicleRow({ v, groups, areaNames, full }: { v: Vehicle; groups: Group[
           key={v.team}
           defaultValue={v.team}
           list="team-list"
-          placeholder="team assistenza"
+          placeholder="chi fa assistenza"
           onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
           onBlur={(e) => e.target.value !== v.team && st.setVehicleTeam(v.id, e.target.value)}
         />
