@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useStore, groupNumbers, newId } from './store';
-import { placeGroup, zoomToGroup } from './actions';
+import { placeGroup, showOnMap, zoomToGroup } from './actions';
 import { findProblems, formatM, polygonArea, sameName } from './geom';
-import { mapApi } from './mapApi';
 import type { Group, Vehicle, VehicleStatus } from './types';
 
 type Tab = 'gruppi' | 'vetture' | 'zone';
@@ -14,7 +13,7 @@ function num(value: string): number {
   return parseFloat(value.replace(',', '.'));
 }
 
-export default function Tables() {
+export default function Tables({ full = false }: { full?: boolean }) {
   const [tab, setTab] = useState<Tab>('gruppi');
   const [filter, setFilter] = useState('');
   const [onlyTodo, setOnlyTodo] = useState(false);
@@ -30,7 +29,7 @@ export default function Tables() {
   const placed = project.groups.filter((g) => g.pos).length;
 
   return (
-    <div className="tables">
+    <div className={full ? 'tables full' : 'tables'}>
       <div className="tabs">
         <button className={tab === 'gruppi' ? 'active' : ''} onClick={() => setTab('gruppi')}>
           Gruppi ({placed}/{project.groups.length} posizionati)
@@ -161,6 +160,14 @@ export default function Tables() {
                 <th>Conduttore 2</th>
                 <th>Vettura</th>
                 <th>Misura rich.</th>
+                {full && (
+                  <>
+                    <th>Noleggiatore</th>
+                    <th>Scuderia</th>
+                    <th>Referente</th>
+                    <th>Tel. referente</th>
+                  </>
+                )}
                 <th>GRP</th>
                 <th>Area</th>
                 <th>Stato</th>
@@ -172,7 +179,7 @@ export default function Tables() {
               {project.vehicles
                 .filter((v) => matches(filter, v.num, v.team, v.driver1, v.driver2, v.groupCode, v.area, v.note, v.scuderia, v.noleggiatore))
                 .map((v) => (
-                  <VehicleRow key={v.id} v={v} groups={project.groups} areaNames={areaNames} />
+                  <VehicleRow key={v.id} v={v} groups={project.groups} areaNames={areaNames} full={full} />
                 ))}
             </tbody>
           </table>
@@ -224,8 +231,8 @@ export default function Tables() {
                         {zone && (
                           <button
                             onClick={() => {
-                              mapApi.fit(zone.coords);
                               st.select({ kind: 'zone', id: zone.id });
+                              showOnMap(zone.coords, 60);
                             }}
                           >
                             Vai
@@ -257,7 +264,7 @@ function AreaSelect({ value, options, onChange }: { value: string; options: stri
   );
 }
 
-function VehicleRow({ v, groups, areaNames }: { v: Vehicle; groups: Group[]; areaNames: string[] }) {
+function VehicleRow({ v, groups, areaNames, full }: { v: Vehicle; groups: Group[]; areaNames: string[]; full: boolean }) {
   const st = useStore.getState();
   const up = (patch: Partial<Vehicle>) => st.updateVehicle(v.id, patch);
   return (
@@ -269,7 +276,7 @@ function VehicleRow({ v, groups, areaNames }: { v: Vehicle; groups: Group[]; are
         <input value={v.team} onChange={(e) => up({ team: e.target.value })} />
       </td>
       <td>
-        <select value={v.priority} onChange={(e) => up({ priority: e.target.value as Vehicle['priority'] })}>
+        <select className="w-prio" value={v.priority} onChange={(e) => up({ priority: e.target.value as Vehicle['priority'] })}>
           <option value="">–</option>
           <option value="M">M</option>
           <option value="S">S</option>
@@ -288,6 +295,22 @@ function VehicleRow({ v, groups, areaNames }: { v: Vehicle; groups: Group[]; are
       <td>
         <input className="w-size" value={v.size} onChange={(e) => up({ size: e.target.value })} />
       </td>
+      {full && (
+        <>
+          <td>
+            <input value={v.noleggiatore} onChange={(e) => up({ noleggiatore: e.target.value })} />
+          </td>
+          <td>
+            <input value={v.scuderia} onChange={(e) => up({ scuderia: e.target.value })} />
+          </td>
+          <td>
+            <input value={v.referente} onChange={(e) => up({ referente: e.target.value })} />
+          </td>
+          <td>
+            <input value={v.tel} onChange={(e) => up({ tel: e.target.value })} />
+          </td>
+        </>
+      )}
       <td>
         <select value={v.groupCode} onChange={(e) => up({ groupCode: e.target.value })}>
           <option value="">—</option>

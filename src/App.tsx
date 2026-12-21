@@ -28,6 +28,7 @@ export default function App() {
   const project = useStore((s) => s.project);
   const labelMode = useStore((s) => s.labelMode);
   const photoOpacity = useStore((s) => s.photoOpacity);
+  const view = useStore((s) => s.view);
   const st = useStore.getState();
   const [tiffFile, setTiffFile] = useState<File | null>(null);
   const [mode, setMode] = useState<MapMode>('select');
@@ -43,6 +44,11 @@ export default function App() {
   const projectInput = useRef<HTMLInputElement>(null);
 
   const onMessage = useCallback((m: string) => setMessage(m), []);
+
+  // Tornando alla mappa, OpenLayers deve ricalcolare le dimensioni.
+  useEffect(() => {
+    if (view === 'mappa') setTimeout(() => mapApi.map?.updateSize(), 0);
+  }, [view]);
 
   // Scorciatoie da tastiera sulla piazzola selezionata.
   useEffect(() => {
@@ -106,6 +112,14 @@ export default function App() {
     <div className={`app ${mode === 'draw-zone' ? 'drawing' : ''}`}>
       <header className="toolbar">
         <strong className="brand">AppAssistenze</strong>
+        <div className="seg views">
+          <button className={view === 'mappa' ? 'active' : ''} onClick={() => st.setView('mappa')}>
+            Mappa
+          </button>
+          <button className={view === 'tabelle' ? 'active' : ''} onClick={() => st.setView('tabelle')}>
+            Tabelle
+          </button>
+        </div>
         <input
           className="project-name"
           value={project.name}
@@ -136,26 +150,28 @@ export default function App() {
           <button onClick={() => excelInput.current?.click()}>Importa Excel…</button>
           <button onClick={() => exportExcel(project)}>Esporta Excel</button>
         </div>
-        <div className="group">
-          <button className={mode === 'draw-zone' ? 'active' : ''} onClick={() => setMode(mode === 'draw-zone' ? 'select' : 'draw-zone')}>
-            {mode === 'draw-zone' ? 'Annulla zona' : 'Disegna zona'}
-          </button>
-          <div className="seg">
-            <button className={labelMode === 'dim' ? 'active' : ''} onClick={() => st.setLabelMode('dim')}>
-              Dimensioni
+        {view === 'mappa' && (
+          <div className="group">
+            <button className={mode === 'draw-zone' ? 'active' : ''} onClick={() => setMode(mode === 'draw-zone' ? 'select' : 'draw-zone')}>
+              {mode === 'draw-zone' ? 'Annulla zona' : 'Disegna zona'}
             </button>
-            <button className={labelMode === 'num' ? 'active' : ''} onClick={() => st.setLabelMode('num')}>
-              Numeri
+            <div className="seg">
+              <button className={labelMode === 'dim' ? 'active' : ''} onClick={() => st.setLabelMode('dim')}>
+                Dimensioni
+              </button>
+              <button className={labelMode === 'num' ? 'active' : ''} onClick={() => st.setLabelMode('num')}>
+                Numeri
+              </button>
+            </div>
+            <label className="opacity" title="Trasparenza della foto">
+              Foto
+              <input type="range" min={0} max={1} step={0.05} value={photoOpacity} onChange={(e) => st.setPhotoOpacity(parseFloat(e.target.value))} />
+            </label>
+            <button className="primary" onClick={() => setPrintOpen(true)}>
+              Stampa…
             </button>
           </div>
-          <label className="opacity" title="Trasparenza della foto">
-            Foto
-            <input type="range" min={0} max={1} step={0.05} value={photoOpacity} onChange={(e) => st.setPhotoOpacity(parseFloat(e.target.value))} />
-          </label>
-          <button className="primary" onClick={() => setPrintOpen(true)}>
-            Stampa…
-          </button>
-        </div>
+        )}
         {project.groups.length === 0 && project.vehicles.length === 0 && (
           <button className="ghost" onClick={() => st.setProject(sampleProject())}>
             Carica esempio
@@ -174,7 +190,7 @@ export default function App() {
         </div>
       )}
 
-      <main className="main">
+      <main className="main" hidden={view === 'tabelle'}>
         <div className="print-sheet">
           <MapView tiffFile={tiffFile} mode={mode} onModeChange={setMode} onMessage={onMessage} />
           {printJob && (
@@ -189,7 +205,7 @@ export default function App() {
         </div>
         <Inspector />
       </main>
-      <Tables />
+      <Tables full={view === 'tabelle'} />
 
       {printOpen && (
         <div className="modal-bg" onClick={() => setPrintOpen(false)}>

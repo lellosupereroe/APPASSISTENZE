@@ -14,6 +14,9 @@ interface State {
   loadId: number;
   selection: Selection;
   labelMode: LabelMode;
+  /** Vista principale: mappa con tabelle sotto, oppure solo tabelle a tutto schermo. */
+  view: 'mappa' | 'tabelle';
+  setView: (v: 'mappa' | 'tabelle') => void;
   photoOpacity: number;
   setProject: (p: Project) => void;
   rename: (name: string) => void;
@@ -42,6 +45,8 @@ export const useStore = create<State>()(
       loadId: 0,
       selection: null,
       labelMode: 'dim',
+      view: 'mappa',
+      setView: (view) => set({ view }),
       photoOpacity: 0.6,
       setProject: (project) => set((s) => ({ project, selection: null, loadId: s.loadId + 1 })),
       rename: (name) => set((s) => mapProject(s, () => ({ name }))),
@@ -83,7 +88,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'appassistenze-progetto',
-      partialize: (s) => ({ project: s.project, labelMode: s.labelMode, photoOpacity: s.photoOpacity }),
+      partialize: (s) => ({ project: s.project, labelMode: s.labelMode, photoOpacity: s.photoOpacity, view: s.view }),
     },
   ),
 );

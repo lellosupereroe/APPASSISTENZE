@@ -62,6 +62,7 @@ input, select, textarea {
 .message.info { background: #e6f0ff; border-color: #b6ceff; cursor: default; }
 .muted { color: #7b8794; font-weight: normal; }
 
+.main[hidden] { display: none; }
 .main {
   flex: 1;
   display: flex;
@@ -110,6 +111,17 @@ kbd { border: 1px solid #9aa5b1; border-radius: 3px; padding: 0 4px; font-size: 
   border-top: 2px solid #cbd2d9;
   background: #fff;
 }
+.tables.full { flex: 1; height: auto; min-height: 0; border-top: 0; }
+.tables.full table { font-size: 14px; }
+.tables.full td { padding: 3px 6px; }
+.tables.full td input { min-width: 130px; }
+.tables.full td select { min-width: 110px; }
+.tables.full td input.w-num, .tables.full td input.w-code { min-width: 60px; width: 64px; }
+.tables.full td input.w-size { min-width: 70px; }
+.tables.full td select.w-prio { min-width: 58px; }
+.tables.full td input.w-note { min-width: 280px; }
+.tables.full .tabs { padding: 8px 12px; }
+.toolbar .views { margin-right: 6px; }
 .tabs {
   display: flex;
   gap: 4px;
