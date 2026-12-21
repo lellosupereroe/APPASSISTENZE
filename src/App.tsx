@@ -35,6 +35,7 @@ export default function App() {
   const photoOpacity = useStore((s) => s.photoOpacity);
   const snap = useStore((s) => s.snap);
   const basemap = useStore((s) => s.basemap);
+  const basemapOpacity = useStore((s) => s.basemapOpacity);
   const view = useStore((s) => s.view);
   const st = useStore.getState();
   const [tiffFile, setTiffFile] = useState<File | null>(null);
@@ -245,20 +246,31 @@ export default function App() {
             >
               🧲 Magnete {snap ? 'sì' : 'no'}
             </button>
-            <select
-              className="draw-select"
-              value={basemap}
-              title="Mappa dal web sotto la foto (serve internet)"
-              onChange={(e) => st.setBasemap(e.target.value as Basemap)}
-            >
-              <option value="none">Sfondo web: no</option>
-              <option value="osm">Sfondo: OpenStreetMap</option>
-              <option value="sat">Sfondo: satellite</option>
-            </select>
-            <label className="opacity" title="Trasparenza della foto">
-              Foto
-              <input type="range" min={0} max={1} step={0.05} value={photoOpacity} onChange={(e) => st.setPhotoOpacity(parseFloat(e.target.value))} />
-            </label>
+            <details className="backdrops">
+              <summary>🗺 Sfondi</summary>
+              <div className="backdrops-panel">
+                <label>
+                  Ortofoto: <b>{Math.round(photoOpacity * 100)}%</b>
+                  <input type="range" min={0} max={1} step={0.05} value={photoOpacity} onChange={(e) => st.setPhotoOpacity(parseFloat(e.target.value))} />
+                </label>
+                <label>
+                  Mappa dal web (serve internet)
+                  <select value={basemap} onChange={(e) => st.setBasemap(e.target.value as Basemap)}>
+                    <option value="none">Nessuna</option>
+                    <option value="osm">Stradale (OpenStreetMap)</option>
+                    <option value="topo">Topografica</option>
+                    <option value="sat">Satellite</option>
+                  </select>
+                </label>
+                {basemap !== 'none' && (
+                  <label>
+                    Mappa dal web: <b>{Math.round(basemapOpacity * 100)}%</b>
+                    <input type="range" min={0} max={1} step={0.05} value={basemapOpacity} onChange={(e) => st.setBasemapOpacity(parseFloat(e.target.value))} />
+                  </label>
+                )}
+                <p className="muted">100% = coprente, 0% = invisibile. La mappa dal web sta sotto l'ortofoto.</p>
+              </div>
+            </details>
             <button
               className={sheetView ? 'active' : 'primary'}
               onClick={() => st.setSheetView(sheetView ? null : { zoneId: null, paper: 'A3' })}

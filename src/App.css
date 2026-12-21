@@ -292,3 +292,11 @@ body.exporting .print-sheet .ol-scale-line { display: none; }
 .sheet-panel .text-mm label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 .sheet-panel .text-mm .mm-input { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .sheet-panel .text-mm input { width: 64px; text-align: right; }
+.toolbar .backdrops { position: relative; }
+.toolbar .backdrops summary { list-style: none; cursor: pointer; padding: 4px 10px; border: 1px solid #52606d; border-radius: 4px; font-size: 13px; background: #323f4b; color: #fff; user-select: none; }
+.toolbar .backdrops summary::-webkit-details-marker { display: none; }
+.toolbar .backdrops[open] summary { background: #1f6fd1; border-color: #1f6fd1; }
+.toolbar .backdrops-panel { position: absolute; top: calc(100% + 6px); left: 0; z-index: 50; width: 260px; background: #fff; color: #1f2933; border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3); padding: 10px 12px; font-size: 13px; }
+.toolbar .backdrops-panel label { display: block; margin-bottom: 10px; }
+.toolbar .backdrops-panel input[type=range], .toolbar .backdrops-panel select { display: block; width: 100%; margin-top: 4px; }
+.toolbar .backdrops-panel .muted { margin: 0; font-size: 12px; }

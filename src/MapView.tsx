@@ -14,7 +14,6 @@ import LayerGroup from 'ol/layer/Group';
 import ImageLayer from 'ol/layer/Image';
 import ImageStatic from 'ol/source/ImageStatic';
 import TileLayer from 'ol/layer/Tile';
-import OSM from 'ol/source/OSM';
 import XYZ from 'ol/source/XYZ';
 import Draw from 'ol/interaction/Draw';
 import Translate from 'ol/interaction/Translate';
@@ -30,7 +29,7 @@ import 'ol/ol.css';
 import { useStore, groupNumbers, newId, nextLetter, NOTE_DEFAULTS, ZONE_COLORS } from './store';
 import { noteStyle, roadStyle, type NoteCtx } from './noteStyles';
 import { centroid, defaultLabelPos, findProblems, formatM, groupCorners, nearestOnPolygon, rectCorners, snapPlacement, zoneTitle, type Problems } from './geom';
-import type { Coord, Group, LabelMode, Note, NoteKind, Paper, Project, Selection } from './types';
+import type { Coord, Group, LabelMode, Note, NoteKind, Paper, Placement, Project, Selection } from './types';
 import { mapApi, scaleOf } from './mapApi';
 import { analyzePhoto, fullResThreshold, photoPreview } from './photoPreview';
 import { BASEMAP_CREDITS, type Basemap } from './store';
@@ -58,7 +57,22 @@ function featureCoords(f: Feature | FeatureLike): Coord[] {
 
 function basemapSource(b: Exclude<Basemap, 'none'>) {
   // crossOrigin: le immagini devono poter finire nel PDF delle tavole.
-  if (b === 'osm') return new OSM({ crossOrigin: 'anonymous' });
+  // OpenStreetMap ufficiale rifiuta le pagine aperte da file (senza "referer"): si usano i server
+  // CARTO con gli stessi dati OpenStreetMap, che invece le accettano.
+  if (b === 'osm')
+    return new XYZ({
+      url: 'https://{a-d}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+      crossOrigin: 'anonymous',
+      maxZoom: 20,
+      attributions: BASEMAP_CREDITS.osm,
+    });
+  if (b === 'topo')
+    return new XYZ({
+      url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+      crossOrigin: 'anonymous',
+      maxZoom: 19,
+      attributions: BASEMAP_CREDITS.topo,
+    });
   return new XYZ({
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
     crossOrigin: 'anonymous',
@@ -66,6 +80,24 @@ function basemapSource(b: Exclude<Basemap, 'none'>) {
     attributions: BASEMAP_CREDITS.sat,
   });
 }
+
+/**
+ * Colori della foto con il "vuoto" trasparente: i pixel quasi neri (il riempimento attorno alle ortofoto)
+ * e quelli segnati come nodata nel file.
+ */
+function photoStyle(source: GeoTIFF) {
+  const n = source.bandCount;
+  const alphaBand = source.nodataBandIndex ?? (n === 2 || n >= 4 ? n : undefined);
+  const r = ['band', 1];
+  const g = n >= 3 ? ['band', 2] : r;
+  const b = n >= 3 ? ['band', 3] : r;
+  const alpha = alphaBand ? ['band', alphaBand] : 1;
+  const empty = ['<', ['+', r, g, b], BLACK_SUM];
+  return { color: ['array', r, g, b, ['case', empty, 0, alpha]] };
+}
+
+/** Somma R+G+B (0..3, circa 20/765) sotto la quale un pixel è considerato riempimento nero. */
+const BLACK_SUM = 0.08;
 
 /** Proiezione locale in metri, usata finché non si carica una foto GeoTIFF. */
 function projectionFor(crs: string | null): Projection {
@@ -103,8 +135,8 @@ interface StyleCtx {
 
 const font = (px: number, k: number, weight = '') => `${weight} ${Math.round(px * k * 10) / 10}px sans-serif`.trim();
 
-function groupStyle(g: Group, ctx: StyleCtx): Style[] {
-  const corners = groupCorners(g);
+function groupStyle(g: Group, ctx: StyleCtx, shown?: Coord[]): Style[] {
+  const corners = shown ?? groupCorners(g);
   if (!corners) return [];
   const k = ctx.k;
   const tk = k * ctx.t.groups;
@@ -295,7 +327,9 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
         source: groupSource,
         style: (f) => {
           const g = ctxRef.current.project.groups.find((x) => x.code === f.get('code'));
-          return g ? groupStyle(g, ctxRef.current) : [];
+          // Gli angoli vengono dalla geometria mostrata: durante il trascinamento le scritte la seguono.
+          const ring = (f.getGeometry() as Polygon).getCoordinates()[0].slice(0, 4) as Coord[];
+          return g ? groupStyle(g, ctxRef.current, ring) : [];
         },
         zIndex: 3,
         declutter: false,
@@ -364,7 +398,7 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
     // Trascinamento piazzole.
     const translate = new Translate({ layers: [layers.groupLayer], hitTolerance: 2 });
     // Durante il trascinamento la posizione "grezza" segue il mouse; quella mostrata può agganciarsi alle vicine.
-    let drag: { code: string; start: Coord; startPos: { x: number; y: number; rot: number }; result: { x: number; y: number; rot: number } } | null = null;
+    let drag: { code: string; start: Coord; startPos: Placement; result: Placement; snappedTo?: string } | null = null;
     translate.on('translatestart', (e) => {
       const f = e.features.item(0);
       if (!f) return;
@@ -382,8 +416,10 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
       const raw = { ...drag.startPos, x: drag.startPos.x + e.coordinate[0] - drag.start[0], y: drag.startPos.y + e.coordinate[1] - drag.start[1] };
       const noSnap = !s.snap || (e.mapBrowserEvent.originalEvent as PointerEvent).altKey;
       const res = map.getView().getResolution() ?? 1;
-      const snapped = noSnap ? null : snapPlacement(g, raw, s.project.groups, 14 * res);
-      drag.result = snapped ?? raw;
+      // Aggancio entro ~20 px dello schermo, qualunque sia lo zoom.
+      const snapped = noSnap ? null : snapPlacement(g, raw, s.project.groups, 20 * res, { sticky: drag.snappedTo });
+      drag.result = snapped?.pos ?? raw;
+      drag.snappedTo = snapped?.to;
       const c = rectCorners(drag.result, g.length, g.width);
       f.setGeometry(new Polygon([[...c, c[0]]]));
     });
@@ -485,6 +521,7 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
         if (layers.photoLayer) map.removeLayer(layers.photoLayer);
         layers.photoLayer = layer;
         map.getLayers().insertAt(0, layer);
+        full.setStyle(photoStyle(source));
         if (info?.needsPreview) {
           // Foto pesante senza piramidi: da lontano si mostra un'anteprima ridotta, preparata una volta sola.
           const threshold = fullResThreshold(info);
@@ -542,7 +579,7 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
         );
         return;
       }
-      layers.basemapLayer = new TileLayer({ source: basemapSource(basemap), zIndex: -1 });
+      layers.basemapLayer = new TileLayer({ source: basemapSource(basemap), zIndex: -1, opacity: useStore.getState().basemapOpacity });
       map.addLayer(layers.basemapLayer);
     };
     apply();
@@ -570,24 +607,24 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
   useEffect(() => {
     layers.photoLayer?.setOpacity(photoOpacity);
   }, [photoOpacity, layers]);
+  const basemapOpacity = useStore((s) => s.basemapOpacity);
+  useEffect(() => {
+    layers.basemapLayer?.setOpacity(basemapOpacity);
+  }, [basemapOpacity, basemap, layers]);
 
-  // Sincronizza le geometrie con i dati.
+  // Sincronizza le geometrie con i dati. Solo quando cambiano i dati, non la selezione:
+  // ricreare gli oggetti mentre li si trascina li lascerebbe fermi fino al rilascio.
   useEffect(() => {
     layers.zoneSource.clear();
-    layers.modifyFeatures.clear();
     layers.noteSource.clear();
     for (const n of project.notes ?? []) {
       if (!n.coords.length) continue;
       const geom = n.coords.length === 1 ? new Point(n.coords[0]) : new LineString(n.coords);
-      const f = new Feature({ geometry: geom, noteId: n.id });
-      layers.noteSource.addFeature(f);
-      if (selection?.kind === 'note' && selection.id === n.id) layers.modifyFeatures.push(f);
+      layers.noteSource.addFeature(new Feature({ geometry: geom, noteId: n.id }));
     }
     for (const z of project.zones) {
       if (z.coords.length < 3) continue;
-      const f = new Feature({ geometry: new Polygon([[...z.coords, z.coords[0]]]), zoneId: z.id });
-      layers.zoneSource.addFeature(f);
-      if (selection?.kind === 'zone' && selection.id === z.id) layers.modifyFeatures.push(f);
+      layers.zoneSource.addFeature(new Feature({ geometry: new Polygon([[...z.coords, z.coords[0]]]), zoneId: z.id }));
     }
     layers.labelSource.clear();
     for (const z of project.zones) {
@@ -600,7 +637,19 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
       if (!c) continue;
       layers.groupSource.addFeature(new Feature({ geometry: new Polygon([[...c, c[0]]]), code: g.code }));
     }
-  }, [project.zones, project.groups, project.notes, selection, layers]);
+  }, [project.zones, project.groups, project.notes, layers]);
+
+  // Zona o disegno selezionato: i suoi vertici si possono modificare.
+  useEffect(() => {
+    layers.modifyFeatures.clear();
+    const f =
+      selection?.kind === 'note'
+        ? layers.noteSource.getFeatures().find((x) => x.get('noteId') === selection.id)
+        : selection?.kind === 'zone'
+          ? layers.zoneSource.getFeatures().find((x) => x.get('zoneId') === selection.id)
+          : undefined;
+    if (f) layers.modifyFeatures.push(f);
+  }, [selection, project.zones, project.notes, layers]);
 
   useEffect(() => {
     layers.groupLayer.changed();

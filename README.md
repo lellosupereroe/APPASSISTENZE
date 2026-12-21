@@ -34,7 +34,8 @@ Poi apri http://localhost:5173 nel browser.
 1. **Foto GeoTIFF…**: carica la foto aerea georeferenziata, meglio se in coordinate metriche (es. UTM 32N / ETRS89).
    - **Foto pesanti:** se l'ortofoto è grande e senza piramidi (versioni ridotte interne), la prima volta l'app prepara un'anteprima leggera (barra di avanzamento; per una foto 20000×20000 px circa mezzo minuto). L'anteprima resta salvata nel browser: le volte dopo la foto si vede subito. Da vicino si usa sempre la foto vera, a piena risoluzione.
    - Per non aspettare nemmeno la prima volta: in QGIS *Raster → Varie → Costruisci piramidi* (formato interno) oppure esporta la foto come *COG* (Cloud Optimized GeoTIFF).
-   - **Sfondo web:** OpenStreetMap o foto satellitare sotto la foto aerea (serve internet). Funziona quando il progetto è in coordinate reali, cioè dopo aver caricato la foto almeno una volta. Nelle tavole stampate compare la nota del fornitore della mappa.
+   - Il riempimento nero attorno all'ortofoto (e i pixel “nodata” del file) diventa trasparente.
+   - **🗺 Sfondi:** trasparenza dell'ortofoto e mappa dal web sotto di essa (stradale con dati OpenStreetMap dai server CARTO, topografica o satellite Esri), con la sua trasparenza. Serve internet. Funziona quando il progetto è in coordinate reali, cioè dopo aver caricato la foto almeno una volta. Nelle tavole stampate compare la nota del fornitore della mappa.
 2. **Disegna zona**: clic sui vertici, doppio clic per chiudere, poi scrivi il nome (es. ROSALPINA).
 3. **Importa Excel…**: legge il foglio con le colonne `GRP` e `Dimensione piazzola` (lo stesso formato usato finora).
    - Le vetture con lo stesso GRP diventano un gruppo con una sola piazzola.
@@ -43,7 +44,7 @@ Poi apri http://localhost:5173 nel browser.
 4. Nella tabella **Gruppi** premi **Posiziona**: la piazzola compare al centro della sua zona. Trascinala con il mouse.
    - Tasti `Q` / `E`: ruota di 5° (con `Shift` di 1°).
    - Quando una piazzola finisce dentro una zona disegnata, la sua **Area** (e quella delle sue vetture) si compila da sola con il nome della zona. Se rinomini una zona, il nuovo nome passa a chi ci sta dentro.
-   - **🧲 Magnete** (acceso di serie): trascinando una piazzola vicino a un'altra gli spigoli si attaccano e l'angolo si allinea (se differisce meno di 30°). Tieni `Alt` mentre trascini per staccarla al volo.
+   - **🧲 Magnete** (acceso di serie): mentre trascini, la piazzola si raddrizza parallela a quella vicina (se l'angolo differisce meno di 30°) e si attacca spigolo contro spigolo oppure lato contro lato, scorrendo lungo il lato. L'aggancio scatta entro circa 20 pixel dello schermo. Tieni `Alt` mentre trascini per staccarla al volo.
    - Frecce: sposta di 0,10 m (con `Shift` di 1 m).
    - `Canc`: toglie la piazzola dalla mappa.
 5. Le piazzole **sovrapposte** diventano viola. Quelle **fuori zona** hanno il bordo tratteggiato.

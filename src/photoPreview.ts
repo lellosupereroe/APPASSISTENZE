@@ -7,6 +7,9 @@ import { fromBlob, Pool } from 'geotiff';
  * solo da vicino, dove servono pochi pezzi.
  */
 
+/** Somma R+G+B (0..765) sotto la quale un pixel è riempimento nero: come nella foto vera. */
+const BLACK_SUM_255 = 0.08 * 255;
+
 /** Lato massimo dell'anteprima in pixel. */
 const PREVIEW_MAX = 5000;
 /** Sotto questa misura la foto è leggera e non serve l'anteprima. */
@@ -93,7 +96,8 @@ async function cachePut(key: string, blob: Blob): Promise<void> {
   }
 }
 
-const keyOf = (file: File) => `${file.name}|${file.size}|${file.lastModified}`;
+// v2: anteprima con il vuoto trasparente.
+const keyOf = (file: File) => `v2|${file.name}|${file.size}|${file.lastModified}`;
 
 let pool: Pool | null = null;
 
@@ -121,6 +125,7 @@ export async function photoPreview(
   canvas.height = outH;
   const ctx = canvas.getContext('2d')!;
   pool ??= new Pool();
+  const nodata = img.getGDALNoData();
 
   // A fasce orizzontali allineate ai blocchi interni del file, per decodificarli una volta sola.
   const block = Math.min(img.getTileHeight() || 1, 1024);
@@ -137,19 +142,27 @@ export async function photoPreview(
       interleave: true,
       pool,
       resampleMethod: 'nearest',
+      enableAlpha: true,
     })) as unknown as ArrayLike<number>;
+    const ch = data.length >= outW * rows * 4 ? 4 : 3;
     const scale = data instanceof Uint16Array ? 1 / 257 : data instanceof Float32Array || data instanceof Float64Array ? 255 : 1;
     const px = ctx.createImageData(outW, rows);
-    for (let i = 0, j = 0; i < outW * rows * 3; i += 3, j += 4) {
-      px.data[j] = data[i] * scale;
-      px.data[j + 1] = data[i + 1] * scale;
-      px.data[j + 2] = data[i + 2] * scale;
-      px.data[j + 3] = 255;
+    for (let i = 0, j = 0; i < outW * rows * ch; i += ch, j += 4) {
+      const r = data[i] * scale;
+      const g = data[i + 1] * scale;
+      const b = data[i + 2] * scale;
+      px.data[j] = r;
+      px.data[j + 1] = g;
+      px.data[j + 2] = b;
+      // Vuoto trasparente: riempimento quasi nero, oppure trasparenza già nel file.
+      const empty = r + g + b < BLACK_SUM_255 || (nodata !== null && data[i] === nodata && data[i + 1] === nodata && data[i + 2] === nodata);
+      px.data[j + 3] = empty ? 0 : ch === 4 ? data[i + 3] * scale : 255;
     }
     ctx.putImageData(px, 0, oy);
     onProgress(y1 / h);
   }
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+  // WebP tiene la trasparenza ed è leggero (dove non c'è, il browser fa un PNG).
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.88));
   canvas.width = canvas.height = 0;
   if (blob) await cachePut(key, blob);
   return blob;

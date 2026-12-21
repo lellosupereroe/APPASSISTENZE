@@ -191,27 +191,67 @@ export function snapPlacement(
   raw: Placement,
   others: Group[],
   tolerance: number,
-  maxAngle = 30,
-): Placement | null {
-  let best: { pos: Placement; d: number } | null = null;
+  opts: { maxAngle?: number; sticky?: string } = {},
+): { pos: Placement; to: string } | null {
+  const maxAngle = opts.maxAngle ?? 30;
+  // Le piazzole vicine all'aggancio precedente tengono un po' di più: niente sfarfallio.
+  const tolFor = (code: string) => (code === opts.sticky ? tolerance * 1.6 : tolerance);
+  let corner: { pos: Placement; d: number; to: string } | null = null;
+  let edge: { pos: Placement; d: number; to: string } | null = null;
+  const reach = Math.hypot(moving.length, moving.width) / 2;
   for (const o of others) {
     if (!o.pos || o.code === moving.code) continue;
+    const tol = tolFor(o.code);
+    // Scarta subito quelle lontane.
+    if (Math.hypot(o.pos.x - raw.x, o.pos.y - raw.y) > reach + Math.hypot(o.length, o.width) / 2 + tol) continue;
     const oc = rectCorners(o.pos, o.length, o.width);
     // Rotazione allineata: quella dell'altra piazzola + multipli di 90°, la più vicina all'attuale.
     let rot = raw.rot;
     const diff = (((raw.rot - o.pos.rot) % 90) + 90) % 90; // 0..90
     const delta = diff > 45 ? 90 - diff : -diff;
-    if (Math.abs(delta) <= maxAngle) rot = raw.rot + delta;
+    const aligned = Math.abs(delta) <= maxAngle;
+    if (aligned) rot = raw.rot + delta;
     const mc = rectCorners({ ...raw, rot }, moving.length, moving.width);
+    const free = (pos: Placement) => !convexOverlap(rectCorners(pos, moving.length, moving.width), oc, 0.05);
+
+    // 1) Spigolo su spigolo.
     for (const a of mc) {
       for (const b of oc) {
         const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-        if (d > tolerance || (best && d >= best.d)) continue;
+        if (d > tol || (corner && d >= corner.d)) continue;
         const pos = { x: raw.x + b[0] - a[0], y: raw.y + b[1] - a[1], rot };
-        if (convexOverlap(rectCorners(pos, moving.length, moving.width), oc, 0.05)) continue;
-        best = { pos, d };
+        if (free(pos)) corner = { pos, d, to: o.code };
+      }
+    }
+    // 2) Lato contro lato (piazzole parallele), scorrendo liberamente lungo il lato.
+    if (!aligned) continue;
+    for (let i = 0; i < 4; i++) {
+      const p1 = mc[i];
+      const p2 = mc[(i + 1) % 4];
+      const len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) || 1;
+      const ex = (p2[0] - p1[0]) / len;
+      const ey = (p2[1] - p1[1]) / len;
+      const nx = ey; // normale verso l'esterno (angoli in senso antiorario)
+      const ny = -ex;
+      for (let j = 0; j < 4; j++) {
+        const q1 = oc[j];
+        const q2 = oc[(j + 1) % 4];
+        const ql = Math.hypot(q2[0] - q1[0], q2[1] - q1[1]) || 1;
+        const onx = (q2[1] - q1[1]) / ql;
+        const ony = -(q2[0] - q1[0]) / ql;
+        if (nx * onx + ny * ony > -0.999) continue; // devono guardarsi
+        const gap = (q1[0] - p1[0]) * nx + (q1[1] - p1[1]) * ny;
+        if (Math.abs(gap) > tol || (edge && Math.abs(gap) >= edge.d)) continue;
+        // I due lati devono affacciarsi almeno in parte.
+        const t = (p: Coord) => (p[0] - p1[0]) * ex + (p[1] - p1[1]) * ey;
+        const lo = Math.min(t(q1), t(q2));
+        const hi = Math.max(t(q1), t(q2));
+        if (Math.min(hi, len) - Math.max(lo, 0) <= 0.05) continue;
+        const pos = { x: raw.x + nx * gap, y: raw.y + ny * gap, rot };
+        if (free(pos)) edge = { pos, d: Math.abs(gap), to: o.code };
       }
     }
   }
-  return best?.pos ?? null;
+  const best = corner ?? edge;
+  return best ? { pos: best.pos, to: best.to } : null;
 }
