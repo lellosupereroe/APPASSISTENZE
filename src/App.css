@@ -284,3 +284,6 @@ body.exporting .print-sheet .ol-scale-line { display: none; }
   body.printing-all .print-pages { display: block; }
   body.printing-all .progress-overlay { display: none; }
 }
+
+.tables select.old-area { color: #b42318; font-style: italic; }
+.tables tr.no-zone td { background: #fff8e6; }

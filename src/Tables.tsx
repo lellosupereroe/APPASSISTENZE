@@ -21,10 +21,14 @@ export default function Tables({ full = false }: { full?: boolean }) {
   const selection = useStore((s) => s.selection);
   const st = useStore.getState();
   const problems = useMemo(() => findProblems(project.groups, project.zones), [project.groups, project.zones]);
-  const areaNames = useMemo(
-    () => [...new Set([...project.zones.map((z) => z.name), ...project.groups.map((g) => g.area)].filter(Boolean))].sort(),
-    [project.zones, project.groups],
+  // Solo le zone disegnate sulla mappa (cambiano ogni anno), in ordine di lettera.
+  const drawnZones = useMemo(
+    () => [...project.zones].filter((z) => z.name.trim()).sort((a, b) => (a.letter ?? '~').localeCompare(b.letter ?? '~') || a.name.localeCompare(b.name)),
+    [project.zones],
   );
+  const areaNames = useMemo(() => [...new Set(drawnZones.map((z) => z.name))], [drawnZones]);
+  // Gruppi che non appartengono a nessuna zona disegnata (area vuota o nome vecchio).
+  const noZone = project.groups.filter((g) => g.kind !== 'jolly' && !drawnZones.some((z) => sameName(z.name, g.area)));
 
   const placed = project.groups.filter((g) => g.pos).length;
 
@@ -216,10 +220,10 @@ export default function Tables({ full = false }: { full?: boolean }) {
               </tr>
             </thead>
             <tbody>
-              {areaNames
-                .filter((name) => matches(filter, name))
-                .map((name) => {
-                  const zone = project.zones.find((z) => sameName(z.name, name));
+              {drawnZones
+                .filter((z) => matches(filter, z.name, z.letter))
+                .map((zone) => {
+                  const name = zone.name;
                   const inArea = project.groups.filter((g) => sameName(g.area, name));
                   const gs = inArea.filter((g) => g.kind !== 'jolly');
                   const jolly = inArea.filter((g) => g.kind === 'jolly');
@@ -227,18 +231,12 @@ export default function Tables({ full = false }: { full?: boolean }) {
                   const nProb = gs.filter((g) => problems.overlaps.has(g.code) || problems.outside.has(g.code)).length;
                   const isSel = zone && selection?.kind === 'zone' && selection.id === zone.id;
                   return (
-                    <tr key={name} className={isSel ? 'selected' : ''}>
+                    <tr key={zone.id} className={isSel ? 'selected' : ''}>
                       <td>
                         {zone && <input className="w-code" value={zone.letter ?? ''} maxLength={3} onChange={(e) => st.updateZone(zone.id, { letter: e.target.value.toUpperCase() })} />}
                       </td>
                       <td>
-                        {zone ? (
-                          <input value={zone.name} onChange={(e) => st.updateZone(zone.id, { name: e.target.value.toUpperCase() })} />
-                        ) : (
-                          <span>
-                            {name} <em className="muted">(non disegnata)</em>
-                          </span>
-                        )}
+                        <input value={zone.name} onChange={(e) => st.updateZone(zone.id, { name: e.target.value.toUpperCase() })} />
                       </td>
                       <td>{zone && <input type="color" value={zone.color} onChange={(e) => st.updateZone(zone.id, { color: e.target.value })} />}</td>
                       <td className="right">{zone ? `${formatM(polygonArea(zone.coords))} m²` : '–'}</td>
@@ -266,6 +264,31 @@ export default function Tables({ full = false }: { full?: boolean }) {
                     </tr>
                   );
                 })}
+              {drawnZones.length === 0 && (
+                <tr>
+                  <td colSpan={10} className="muted">
+                    Nessuna zona disegnata: disegnale sulla mappa con “✎ Disegna… → Zona”.
+                  </td>
+                </tr>
+              )}
+              {noZone.length > 0 && (
+                <tr className="no-zone">
+                  <td />
+                  <td>
+                    <em>Senza zona</em> <span className="muted">(da mettere in una zona disegnata)</span>
+                  </td>
+                  <td />
+                  <td className="right">–</td>
+                  <td className="right">{noZone.length}</td>
+                  <td className="right">–</td>
+                  <td className="right">{formatM(noZone.reduce((t, g) => t + g.length * g.width, 0))} m²</td>
+                  <td className="right">
+                    {noZone.filter((g) => g.pos).length}/{noZone.length}
+                  </td>
+                  <td />
+                  <td />
+                </tr>
+              )}
             </tbody>
           </table>
         )}
@@ -275,11 +298,13 @@ export default function Tables({ full = false }: { full?: boolean }) {
 }
 
 function AreaSelect({ value, options, onChange }: { value: string; options: string[]; onChange: (v: string) => void }) {
-  const all = value && !options.includes(value) ? [value, ...options] : options;
+  // Un nome che non è una zona disegnata (es. dall'Excel dell'anno scorso) resta visibile ma segnalato.
+  const old = value && !options.some((o) => sameName(o, value)) ? value : null;
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)}>
+    <select value={value} onChange={(e) => onChange(e.target.value)} className={old ? 'old-area' : ''}>
       <option value="">—</option>
-      {all.map((o) => (
+      {old && <option value={old}>{old} (non disegnata)</option>}
+      {options.map((o) => (
         <option key={o} value={o}>
           {o}
         </option>

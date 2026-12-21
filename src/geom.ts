@@ -128,6 +128,20 @@ export function findProblems(groups: Group[], zones: Zone[]): Problems {
   return { overlaps, outside };
 }
 
+/**
+ * Zona in cui sta una piazzola: quella che la contiene tutta, altrimenti quella che contiene il centro.
+ * null se è fuori da tutte le zone.
+ */
+export function zoneAt(corners: Coord[], zones: Zone[]): Zone | null {
+  const valid = zones.filter((z) => z.coords.length >= 3);
+  const center = centroid(corners);
+  return (
+    valid.find((z) => corners.every((p) => pointInPolygon(p, z.coords))) ??
+    valid.find((z) => pointInPolygon(center, z.coords)) ??
+    null
+  );
+}
+
 export function sameName(a: string, b: string): boolean {
   return a.trim().toUpperCase() === b.trim().toUpperCase();
 }

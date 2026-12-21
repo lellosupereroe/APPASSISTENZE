@@ -159,11 +159,11 @@ export function SheetPanel({ onPrint, onPrintAll }: { onPrint: () => void; onPri
   const project = useStore((s) => s.project);
   const labelMode = useStore((s) => s.labelMode);
   const st = useStore.getState();
+  const current = useCurrentScale(sv?.paper ?? 'A3');
   if (!sv) return null;
   const sheet = project.sheet ?? defaultSheet();
   const key = pageKey(sv.zoneId);
   const page = { ...DEFAULT_PAGE, ...sheet.pages[key] };
-  const current = useCurrentScale(sv.paper);
   const setScale = (v: number | undefined) => {
     st.updatePage(key, { scale: v });
     const map = mapApi.map;

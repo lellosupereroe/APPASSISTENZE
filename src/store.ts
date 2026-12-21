@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { rectCorners, sameName, zoneAt } from './geom';
 import type { Group, LabelMode, Note, NoteKind, Paper, Placement, Project, Selection, SheetPage, SheetSettings, Vehicle, Zone } from './types';
 
 export const ZONE_COLORS = ['#e8730c', '#1f7a1f', '#1f6fd1', '#c81fc8', '#4b2a9a', '#0aa39b', '#b8860b'];
@@ -100,7 +101,17 @@ export const useStore = create<State>()(
       setCrs: (crs, tiffName) => set((s) => mapProject(s, () => ({ crs, tiffName }))),
       addZone: (z) => set((s) => ({ ...mapProject(s, (p) => ({ zones: [...p.zones, z] })), selection: { kind: 'zone', id: z.id } })),
       updateZone: (id, patch) =>
-        set((s) => mapProject(s, (p) => ({ zones: p.zones.map((z) => (z.id === id ? { ...z, ...patch } : z)) }))),
+        set((s) =>
+          mapProject(s, (p) => {
+            const zones = p.zones.map((z) => (z.id === id ? { ...z, ...patch } : z));
+            const old = p.zones.find((z) => z.id === id)?.name;
+            const name = patch.name;
+            // Rinominando una zona, chi ci stava dentro prende il nuovo nome.
+            if (!old || name === undefined || !name.trim() || sameName(old, name)) return { zones };
+            const rn = <T extends { area: string }>(x: T): T => (sameName(x.area, old) ? { ...x, area: name } : x);
+            return { zones, groups: p.groups.map(rn), vehicles: p.vehicles.map(rn) };
+          }),
+        ),
       deleteZone: (id) =>
         set((s) => ({ ...mapProject(s, (p) => ({ zones: p.zones.filter((z) => z.id !== id) })), selection: null })),
       addGroup: (g) => set((s) => mapProject(s, (p) => ({ groups: [...p.groups, g] }))),
@@ -115,8 +126,19 @@ export const useStore = create<State>()(
             };
           }),
         ),
+      // Posiziona la piazzola; se finisce dentro una zona, l'Area del gruppo e delle sue vetture diventa quella zona.
       placeGroup: (code, pos) =>
-        set((s) => mapProject(s, (p) => ({ groups: p.groups.map((g) => (g.code === code ? { ...g, pos } : g)) }))),
+        set((s) =>
+          mapProject(s, (p) => {
+            const g = p.groups.find((gg) => gg.code === code);
+            const zone = g && pos ? zoneAt(rectCorners(pos, g.length, g.width), p.zones) : null;
+            const area = zone?.name;
+            return {
+              groups: p.groups.map((gg) => (gg.code === code ? { ...gg, pos, ...(area ? { area } : {}) } : gg)),
+              vehicles: area ? p.vehicles.map((v) => (v.groupCode === code ? { ...v, area } : v)) : p.vehicles,
+            };
+          }),
+        ),
       deleteGroup: (code) =>
         set((s) => ({
           ...mapProject(s, (p) => ({

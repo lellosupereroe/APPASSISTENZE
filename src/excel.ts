@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { formatSize, parseSize } from './geom';
+import { formatSize, groupCorners, parseSize, zoneAt } from './geom';
 import { groupNumbers, newId } from './store';
 import type { Group, Priority, Project, Vehicle, VehicleStatus } from './types';
 
@@ -157,6 +157,14 @@ export async function importExcel(file: File, current: Project): Promise<ImportR
     const old = current.groups.find((o) => o.code === g.code);
     return old ? { ...g, pos: old.pos, note: old.note || g.note } : g;
   });
+  // Le piazzole già messe dentro una zona prendono l'Area di quella zona (la mappa vale più dell'Excel).
+  for (const g of allGroups) {
+    const c = groupCorners(g);
+    const zone = c ? zoneAt(c, current.zones) : null;
+    if (!zone) continue;
+    g.area = zone.name;
+    for (const v of vehicles) if (v.groupCode === g.code) v.area = zone.name;
+  }
   // Le piazzole jolly non vengono dall'Excel: restano come sono.
   allGroups.push(...current.groups.filter((g) => g.kind === 'jolly'));
   allGroups.sort((a, b) => a.code.localeCompare(b.code, 'it', { numeric: true }));

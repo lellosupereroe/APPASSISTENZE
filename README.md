@@ -39,6 +39,7 @@ Poi apri http://localhost:5173 nel browser.
    - Le note con "RITIRATO" o "scheda mancante" diventano uno stato.
 4. Nella tabella **Gruppi** premi **Posiziona**: la piazzola compare al centro della sua zona. Trascinala con il mouse.
    - Tasti `Q` / `E`: ruota di 5° (con `Shift` di 1°).
+   - Quando una piazzola finisce dentro una zona disegnata, la sua **Area** (e quella delle sue vetture) si compila da sola con il nome della zona. Se rinomini una zona, il nuovo nome passa a chi ci sta dentro.
    - **🧲 Magnete** (acceso di serie): trascinando una piazzola vicino a un'altra gli spigoli si attaccano e l'angolo si allinea (se differisce meno di 30°). Tieni `Alt` mentre trascini per staccarla al volo.
    - Frecce: sposta di 0,10 m (con `Shift` di 1 m).
    - `Canc`: toglie la piazzola dalla mappa.
