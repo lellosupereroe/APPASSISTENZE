@@ -3,10 +3,37 @@ export type Coord = [number, number];
 /** Area del parco assistenze (es. ROSALPINA), disegnata come poligono sulla foto. */
 export interface Zone {
   id: string;
+  /** Nome della zona, usato anche per collegare i gruppi (colonna AREA dell'Excel). */
   name: string;
+  /** Lettera mostrata nelle tavole (AREA A, AREA B…). */
+  letter?: string;
   color: string;
   coords: Coord[];
+  /** Posizione dell'etichetta "AREA X" nella mappa complessiva. */
+  labelPos?: Coord;
 }
+
+export type Corner = 'tl' | 'tr' | 'bl' | 'br';
+
+/** Impaginazione di una tavola (complessivo o singola zona). */
+export interface SheetPage {
+  info: Corner;
+  title: Corner;
+  /** Inquadratura scelta per la tavola: [minX, minY, maxX, maxY]. */
+  extent?: [number, number, number, number];
+}
+
+/** Testi e loghi comuni a tutte le tavole. */
+export interface SheetSettings {
+  logos: string[];
+  infoTitle: string;
+  infoText: string;
+  warning: string;
+  /** Chiave: id della zona, oppure "all" per il complessivo. */
+  pages: Record<string, SheetPage>;
+}
+
+export type Paper = 'A3' | 'A2';
 
 /** Posizione di una piazzola: centro in coordinate mappa (metri) e rotazione in gradi (antioraria). */
 export interface Placement {
@@ -33,6 +60,8 @@ export interface Group {
   /** Misure diverse trovate nelle righe Excel del gruppo. */
   sizeVariants?: string[];
   pos?: Placement;
+  /** "jolly": piazzola di riserva non assegnata (blu). */
+  kind?: 'jolly';
 }
 
 export type Priority = 'M' | 'S' | 'GM' | '';
@@ -68,6 +97,7 @@ export interface Project {
   zones: Zone[];
   groups: Group[];
   vehicles: Vehicle[];
+  sheet?: SheetSettings;
 }
 
 export type Selection = { kind: 'group'; code: string } | { kind: 'zone'; id: string } | null;

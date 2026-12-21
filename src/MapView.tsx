@@ -20,8 +20,8 @@ import { get as getProjection, Projection } from 'ol/proj';
 import type { FeatureLike } from 'ol/Feature';
 import 'ol/ol.css';
 
-import { useStore, groupNumbers, newId, ZONE_COLORS } from './store';
-import { centroid, findProblems, formatM, groupCorners, type Problems } from './geom';
+import { useStore, groupNumbers, newId, nextLetter, ZONE_COLORS } from './store';
+import { centroid, defaultLabelPos, findProblems, formatM, groupCorners, nearestOnPolygon, zoneTitle, type Problems } from './geom';
 import type { Coord, Group, LabelMode, Project, Selection } from './types';
 import { mapApi } from './mapApi';
 
@@ -58,24 +58,33 @@ interface StyleCtx {
   labelMode: LabelMode;
   selection: Selection;
   problems: Problems;
+  /** Fattore dei testi (1 a schermo, maggiore in anteprima/stampa). */
+  k: number;
+  /** Mostra le etichette "AREA X" (no nelle tavole di una singola zona). */
+  showZoneLabels: boolean;
 }
+
+const font = (px: number, k: number, weight = '') => `${weight} ${Math.round(px * k * 10) / 10}px sans-serif`.trim();
 
 function groupStyle(g: Group, ctx: StyleCtx): Style[] {
   const corners = groupCorners(g);
   if (!corners) return [];
+  const k = ctx.k;
+  const jolly = g.kind === 'jolly';
   const selected = ctx.selection?.kind === 'group' && ctx.selection.code === g.code;
   const overlap = ctx.problems.overlaps.has(g.code);
   const outside = ctx.problems.outside.has(g.code);
   const center = centroid(corners);
   const rot = textRotation(corners[0], corners[1]);
+  const base = jolly ? '#1a1ad6' : '#e00000';
 
   const styles: Style[] = [
     new Style({
-      fill: new Fill({ color: overlap ? 'rgba(255,0,255,0.35)' : 'rgba(255,60,60,0.28)' }),
+      fill: new Fill({ color: overlap ? 'rgba(255,0,255,0.35)' : jolly ? 'rgba(70,70,255,0.35)' : 'rgba(255,60,60,0.28)' }),
       stroke: new Stroke({
-        color: selected ? '#1a4bff' : overlap ? '#d000d0' : '#e00000',
-        width: selected || overlap ? 3 : 1.6,
-        lineDash: outside ? [6, 4] : undefined,
+        color: selected ? '#00b3ff' : overlap ? '#d000d0' : base,
+        width: (selected || overlap ? 3 : 1.6) * k,
+        lineDash: outside ? [6 * k, 4 * k] : undefined,
       }),
     }),
   ];
@@ -84,23 +93,23 @@ function groupStyle(g: Group, ctx: StyleCtx): Style[] {
     styles.push(
       new Style({
         geometry: new Point(center),
-        text: new Text({ text: g.displayCode, font: '14px sans-serif', rotation: rot, fill: new Fill({ color: '#222' }) }),
+        text: new Text({ text: g.displayCode, font: font(14, k), rotation: rot, fill: new Fill({ color: jolly ? base : '#222' }) }),
       }),
       new Style({
         geometry: new Point(lerp(lerp(corners[0], corners[1], 0.5), center, 0.55)),
-        text: new Text({ text: formatM(g.length), font: '10px sans-serif', rotation: rot, fill: new Fill({ color: '#000' }) }),
+        text: new Text({ text: formatM(g.length), font: font(10, k), rotation: rot, fill: new Fill({ color: '#000' }) }),
       }),
       new Style({
         geometry: new Point(lerp(lerp(corners[1], corners[2], 0.5), center, 0.3)),
         text: new Text({
           text: formatM(g.width),
-          font: '10px sans-serif',
+          font: font(10, k),
           rotation: textRotation(corners[1], corners[2]),
           fill: new Fill({ color: '#000' }),
         }),
       }),
     );
-  } else {
+  } else if (!jolly) {
     const nums = groupNumbers(g, ctx.project.vehicles);
     if (g.label) {
       styles.push(
@@ -108,12 +117,12 @@ function groupStyle(g: Group, ctx: StyleCtx): Style[] {
           geometry: new Point(center),
           text: new Text({
             text: g.label,
-            font: '10px sans-serif',
+            font: font(10, k),
             rotation: rot,
             fill: new Fill({ color: '#d00000' }),
             backgroundFill: new Fill({ color: '#fff' }),
-            backgroundStroke: new Stroke({ color: '#d00000', width: 1 }),
-            padding: [1, 3, 1, 3],
+            backgroundStroke: new Stroke({ color: '#d00000', width: k }),
+            padding: [k, 3 * k, k, 3 * k],
           }),
         }),
       );
@@ -124,8 +133,8 @@ function groupStyle(g: Group, ctx: StyleCtx): Style[] {
         styles.push(
           new Style({
             geometry: new Point(p),
-            image: new Circle({ radius: 11, fill: new Fill({ color: '#fff' }), stroke: new Stroke({ color: '#d00000', width: 1.2 }) }),
-            text: new Text({ text: n, font: '11px sans-serif', fill: new Fill({ color: '#d00000' }) }),
+            image: new Circle({ radius: 11 * k, fill: new Fill({ color: '#fff' }), stroke: new Stroke({ color: '#d00000', width: 1.2 * k }) }),
+            text: new Text({ text: n, font: font(11, k), fill: new Fill({ color: '#d00000' }) }),
           }),
         );
       });
@@ -137,10 +146,11 @@ function groupStyle(g: Group, ctx: StyleCtx): Style[] {
 function zoneStyle(feature: FeatureLike, ctx: StyleCtx): Style[] {
   const zone = ctx.project.zones.find((z) => z.id === feature.get('zoneId'));
   if (!zone) return [];
+  const k = ctx.k;
   const selected = ctx.selection?.kind === 'zone' && ctx.selection.id === zone.id;
   const styles = [
     new Style({
-      stroke: new Stroke({ color: zone.color, width: selected ? 5 : 4, lineDash: [16, 6, 3, 6] }),
+      stroke: new Stroke({ color: zone.color, width: (selected ? 5 : 4) * k, lineDash: [16 * k, 6 * k, 3 * k, 6 * k] }),
       fill: new Fill({ color: selected ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0)' }),
     }),
   ];
@@ -155,6 +165,41 @@ function zoneStyle(feature: FeatureLike, ctx: StyleCtx): Style[] {
   return styles;
 }
 
+/** Etichetta "AREA X" con il becco colorato che punta al bordo della zona. */
+function zoneLabelStyle(feature: FeatureLike, resolution: number, ctx: StyleCtx): Style[] {
+  if (!ctx.showZoneLabels) return [];
+  const zone = ctx.project.zones.find((z) => z.id === feature.get('zoneId'));
+  if (!zone || zone.coords.length < 3) return [];
+  const k = ctx.k;
+  const p = (feature.getGeometry() as Point).getCoordinates() as Coord;
+  const tip = nearestOnPolygon(p, zone.coords);
+  const dx = tip[0] - p[0];
+  const dy = tip[1] - p[1];
+  const len = Math.hypot(dx, dy) || 1;
+  const half = 14 * k * resolution;
+  const nx = (-dy / len) * half;
+  const ny = (dx / len) * half;
+  const [l1, l2] = zoneTitle(zone);
+  return [
+    new Style({
+      geometry: new Polygon([[[p[0] + nx, p[1] + ny], tip, [p[0] - nx, p[1] - ny], [p[0] + nx, p[1] + ny]]]),
+      fill: new Fill({ color: zone.color }),
+    }),
+    new Style({
+      geometry: new Point(p),
+      text: new Text({
+        text: `${l1}\n${l2}`,
+        font: font(12, k, 'bold'),
+        textAlign: 'center',
+        fill: new Fill({ color: '#111' }),
+        backgroundFill: new Fill({ color: '#fff' }),
+        backgroundStroke: new Stroke({ color: '#111', width: 1.2 * k }),
+        padding: [4 * k, 10 * k, 3 * k, 10 * k],
+      }),
+    }),
+  ];
+}
+
 export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Props) {
   const targetRef = useRef<HTMLDivElement>(null);
   const project = useStore((s) => s.project);
@@ -162,17 +207,23 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
   const labelMode = useStore((s) => s.labelMode);
   const photoOpacity = useStore((s) => s.photoOpacity);
   const loadId = useStore((s) => s.loadId);
+  const textScale = useStore((s) => s.textScale);
+  const sheetView = useStore((s) => s.sheetView);
+  const showZoneLabels = !sheetView || sheetView.zoneId === null;
   const problems = useMemo(() => findProblems(project.groups, project.zones), [project.groups, project.zones]);
 
-  const ctxRef = useRef<StyleCtx>({ project, labelMode, selection, problems });
-  ctxRef.current = { project, labelMode, selection, problems };
+  const ctxRef = useRef<StyleCtx>({ project, labelMode, selection, problems, k: textScale, showZoneLabels });
+  ctxRef.current = { project, labelMode, selection, problems, k: textScale, showZoneLabels };
 
   const [layers] = useState(() => {
     const zoneSource = new VectorSource();
     const groupSource = new VectorSource();
+    const labelSource = new VectorSource();
     return {
       zoneSource,
       groupSource,
+      labelSource,
+      labelLayer: new VectorLayer({ source: labelSource, style: (f, res) => zoneLabelStyle(f, res, ctxRef.current), zIndex: 3 }),
       zoneLayer: new VectorLayer({ source: zoneSource, style: (f) => zoneStyle(f, ctxRef.current), zIndex: 1 }),
       groupLayer: new VectorLayer({
         source: groupSource,
@@ -194,7 +245,7 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
     const st = useStore.getState();
     const map = new OlMap({
       target: targetRef.current!,
-      layers: [layers.zoneLayer, layers.groupLayer],
+      layers: [layers.zoneLayer, layers.groupLayer, layers.labelLayer],
       view: new View({ projection: projectionFor(st.project.crs), center: [0, 0], resolution: 0.5 }),
       controls: defaultControls({ rotate: false }).extend([new ScaleLine({ units: 'metric', bar: true, steps: 4, text: true, minWidth: 140 })]),
     });
@@ -219,6 +270,10 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
       map.forEachFeatureAtPixel(
         e.pixel,
         (f, layer) => {
+          if (layer === layers.labelLayer) {
+            sel = { kind: 'zone', id: f.get('zoneId') };
+            return true;
+          }
           if (layer === layers.groupLayer) {
             sel = { kind: 'group', code: f.get('code') };
             return true;
@@ -247,6 +302,26 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
       if (g?.pos) useStore.getState().placeGroup(code, { ...g.pos, x, y });
     });
     map.addInteraction(translate);
+
+    // Trascinamento etichette "AREA X".
+    const moveLabel = new Translate({ layers: [layers.labelLayer], hitTolerance: 6 });
+    moveLabel.on('translateend', (e) => {
+      const f = e.features.item(0);
+      if (!f) return;
+      const c = (f.getGeometry() as Point).getCoordinates() as Coord;
+      useStore.getState().updateZone(f.get('zoneId'), { labelPos: [c[0], c[1]] });
+    });
+    map.addInteraction(moveLabel);
+
+    // In anteprima tavola: ricorda l'inquadratura scelta per quella tavola.
+    map.on('moveend', () => {
+      const s = useStore.getState();
+      if (!s.sheetView || document.body.classList.contains('printing')) return;
+      const size = map.getSize();
+      if (!size) return;
+      const e = map.getView().calculateExtent(size);
+      s.updatePage(s.sheetView.zoneId ?? 'all', { extent: [e[0], e[1], e[2], e[3]] });
+    });
 
     // Modifica vertici della zona selezionata.
     const modify = new Modify({ features: layers.zoneModifyFeatures });
@@ -339,6 +414,11 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
       layers.zoneSource.addFeature(f);
       if (selection?.kind === 'zone' && selection.id === z.id) layers.zoneModifyFeatures.push(f);
     }
+    layers.labelSource.clear();
+    for (const z of project.zones) {
+      if (z.coords.length < 3) continue;
+      layers.labelSource.addFeature(new Feature({ geometry: new Point(z.labelPos ?? defaultLabelPos(z)), zoneId: z.id }));
+    }
     layers.groupSource.clear();
     for (const g of project.groups) {
       const c = groupCorners(g);
@@ -350,7 +430,8 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
   useEffect(() => {
     layers.groupLayer.changed();
     layers.zoneLayer.changed();
-  }, [labelMode, selection, problems, project.vehicles, layers]);
+    layers.labelLayer.changed();
+  }, [labelMode, selection, problems, project.vehicles, textScale, showZoneLabels, layers]);
 
   // Disegno nuova zona.
   useEffect(() => {
@@ -369,7 +450,7 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
         // Alcuni ambienti (anteprime) bloccano prompt(): si usa un nome provvisorio.
       }
       const name = (typed ?? '').trim().toUpperCase() || `ZONA ${st.project.zones.length + 1}`;
-      st.addZone({ id: newId(), name, color: ZONE_COLORS[st.project.zones.length % ZONE_COLORS.length], coords: ring.slice(0, -1) });
+      st.addZone({ id: newId(), name, letter: nextLetter(st.project.zones), color: ZONE_COLORS[st.project.zones.length % ZONE_COLORS.length], coords: ring.slice(0, -1) });
       onModeChange('select');
     });
     map.addInteraction(draw);

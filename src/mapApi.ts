@@ -1,6 +1,12 @@
 import type OlMap from 'ol/Map';
 import type { Extent } from 'ol/extent';
-import type { Coord } from './types';
+import { useStore } from './store';
+import type { Coord, Paper } from './types';
+
+/** Larghezza (px) del foglio a cui i testi della mappa hanno la loro misura base. */
+export const SHEET_REF_WIDTH = 1100;
+
+export const PAPER_MM: Record<Paper, [number, number]> = { A3: [420, 297], A2: [594, 420] };
 
 /** Accesso alla mappa dal resto dell'app (centro vista, zoom, stampa). */
 export const mapApi = {
@@ -11,38 +17,48 @@ export const mapApi = {
     return c ? [c[0], c[1]] : [0, 0];
   },
 
-  fit(coords: Coord[], padding = 60) {
+  fit(coords: Coord[], padding = 60, duration = 250) {
     if (!this.map || coords.length === 0) return;
     const xs = coords.map((c) => c[0]);
     const ys = coords.map((c) => c[1]);
     const extent: Extent = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-    this.map.getView().fit(extent, { padding: [padding, padding, padding, padding], maxZoom: 22, duration: 250 });
+    this.map.getView().fit(extent, { padding: [padding, padding, padding, padding], maxZoom: 22, duration });
   },
 
-  /** Stampa la mappa su un foglio della misura indicata, inquadrando le coordinate date. */
-  print(coords: Coord[], paper: 'A3' | 'A2', onDone: () => void) {
+  /**
+   * Stampa il foglio dell'anteprima così come lo si vede: lo porta alla misura della carta,
+   * mantiene la stessa inquadratura e ingrandisce i testi in proporzione.
+   */
+  print(paper: Paper, onDone: () => void) {
     const map = this.map;
-    if (!map) return;
-    const [w, h] = paper === 'A3' ? [420, 297] : [594, 420];
+    const sheetEl = document.querySelector<HTMLElement>('.print-sheet');
+    if (!map || !sheetEl) return;
+    const [w, h] = PAPER_MM[paper];
     const style = document.createElement('style');
-    style.textContent = `@page { size: ${w}mm ${h}mm; margin: 0; } body.printing .print-sheet { width: ${w}mm; height: ${h}mm; }`;
+    style.textContent = `@page { size: ${w}mm ${h}mm; margin: 0; }
+      body.printing .print-sheet { width: ${w}mm !important; height: ${h}mm !important; }`;
     document.head.appendChild(style);
+
     const view = map.getView();
-    const oldCenter = view.getCenter();
-    const oldRes = view.getResolution();
+    const center = view.getCenter();
+    const res = view.getResolution() ?? 1;
+    const prevW = sheetEl.clientWidth;
+
     document.body.classList.add('printing');
     map.updateSize();
-    const xs = coords.map((c) => c[0]);
-    const ys = coords.map((c) => c[1]);
-    if (coords.length) view.fit([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], { padding: [30, 30, 30, 30] });
+    const newW = sheetEl.clientWidth;
+    useStore.getState().setTextScale(newW / SHEET_REF_WIDTH);
+    view.setResolution((res * prevW) / newW);
+    view.setCenter(center);
 
     const cleanup = () => {
       window.removeEventListener('afterprint', cleanup);
       document.body.classList.remove('printing');
       style.remove();
       map.updateSize();
-      view.setCenter(oldCenter);
-      view.setResolution(oldRes);
+      useStore.getState().setTextScale(prevW / SHEET_REF_WIDTH);
+      view.setResolution(res);
+      view.setCenter(center);
       onDone();
     };
     map.once('rendercomplete', () => {

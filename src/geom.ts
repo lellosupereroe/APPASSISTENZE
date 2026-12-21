@@ -131,3 +131,38 @@ export function findProblems(groups: Group[], zones: Zone[]): Problems {
 export function sameName(a: string, b: string): boolean {
   return a.trim().toUpperCase() === b.trim().toUpperCase();
 }
+
+/** Punto del bordo del poligono più vicino a p. */
+export function nearestOnPolygon(p: Coord, poly: Coord[]): Coord {
+  let best: Coord = poly[0];
+  let bestD = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const abx = b[0] - a[0];
+    const aby = b[1] - a[1];
+    const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * abx + (p[1] - a[1]) * aby) / (abx * abx + aby * aby || 1)));
+    const q: Coord = [a[0] + abx * t, a[1] + aby * t];
+    const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (d < bestD) {
+      bestD = d;
+      best = q;
+    }
+  }
+  return best;
+}
+
+/** Testo dell'etichetta di una zona: AREA A + “NOME”. */
+export function zoneTitle(z: Zone): [string, string] {
+  return [z.letter ? `AREA ${z.letter}` : 'AREA', `“${z.name}”`];
+}
+
+/** Posizione predefinita dell'etichetta: sopra la zona. */
+export function defaultLabelPos(z: Zone): Coord {
+  const ys = z.coords.map((c) => c[1]);
+  const xs = z.coords.map((c) => c[0]);
+  const [cx] = centroid(z.coords);
+  const h = Math.max(...ys) - Math.min(...ys);
+  const w = Math.max(...xs) - Math.min(...xs);
+  return [cx, Math.max(...ys) + Math.max(15, Math.min(h, w) * 0.4)];
+}

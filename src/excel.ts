@@ -157,6 +157,8 @@ export async function importExcel(file: File, current: Project): Promise<ImportR
     const old = current.groups.find((o) => o.code === g.code);
     return old ? { ...g, pos: old.pos, note: old.note || g.note } : g;
   });
+  // Le piazzole jolly non vengono dall'Excel: restano come sono.
+  allGroups.push(...current.groups.filter((g) => g.kind === 'jolly'));
   allGroups.sort((a, b) => a.code.localeCompare(b.code, 'it', { numeric: true }));
 
   return {
@@ -189,6 +191,7 @@ export function exportExcel(project: Project): void {
   }));
   const groupRows = project.groups.map((g) => ({
     GRP: g.displayCode,
+    Tipo: g.kind === 'jolly' ? 'JOLLY' : g.label ? 'GOMMISTA' : 'ASSISTENZA',
     Chiave: g.code,
     Team: g.team,
     Misura: formatSize(g.length, g.width),

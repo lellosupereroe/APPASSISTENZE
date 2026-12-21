@@ -4,10 +4,10 @@ import Tables from './Tables';
 import Inspector from './Inspector';
 import { emptyProject, useStore } from './store';
 import { exportExcel, importExcel } from './excel';
-import { groupCorners, sameName } from './geom';
-import { mapApi } from './mapApi';
+import { mapApi, PAPER_MM, SHEET_REF_WIDTH } from './mapApi';
+import { pageKey, SheetOverlay, SheetPanel, sheetCoords } from './Sheet';
 import { sampleProject } from './sample';
-import type { Coord, LabelMode, Project } from './types';
+import type { Project } from './types';
 import './App.css';
 
 function download(name: string, content: string) {
@@ -16,12 +16,6 @@ function download(name: string, content: string) {
   a.download = name;
   a.click();
   URL.revokeObjectURL(a.href);
-}
-
-interface PrintJob {
-  title: string;
-  mode: LabelMode;
-  paper: 'A3' | 'A2';
 }
 
 export default function App() {
@@ -33,11 +27,9 @@ export default function App() {
   const [tiffFile, setTiffFile] = useState<File | null>(null);
   const [mode, setMode] = useState<MapMode>('select');
   const [message, setMessage] = useState('');
-  const [printOpen, setPrintOpen] = useState(false);
-  const [printJob, setPrintJob] = useState<PrintJob | null>(null);
-  const [printZone, setPrintZone] = useState('');
-  const [printMode, setPrintMode] = useState<LabelMode>('dim');
-  const [paper, setPaper] = useState<'A3' | 'A2'>('A3');
+  const sheetView = useStore((s) => s.sheetView);
+  const [sheetSize, setSheetSize] = useState<[number, number] | null>(null);
+  const areaRef = useRef<HTMLDivElement>(null);
 
   const tiffInput = useRef<HTMLInputElement>(null);
   const excelInput = useRef<HTMLInputElement>(null);
@@ -83,29 +75,46 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const startPrint = () => {
-    const zone = project.zones.find((z) => z.id === printZone);
-    const coords: Coord[] = zone
-      ? zone.coords
-      : [...project.zones.flatMap((z) => z.coords), ...project.groups.flatMap((g) => groupCorners(g) ?? [])];
-    if (coords.length === 0) {
-      setMessage('Niente da stampare: disegna almeno una zona o posiziona una piazzola.');
+  // Anteprima tavola: il foglio prende la proporzione della carta e riempie lo spazio disponibile.
+  useEffect(() => {
+    const el = areaRef.current;
+    if (!el || !sheetView) {
+      setSheetSize(null);
+      useStore.getState().setTextScale(1);
+      setTimeout(() => mapApi.map?.updateSize(), 0);
       return;
     }
-    const previousMode = labelMode;
-    setPrintOpen(false);
+    const [pw, ph] = PAPER_MM[sheetView.paper];
+    const measure = () => {
+      const aw = el.clientWidth - 32;
+      const ah = el.clientHeight - 32;
+      const w = Math.max(200, Math.min(aw, (ah * pw) / ph));
+      setSheetSize([Math.round(w), Math.round((w * ph) / pw)]);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [sheetView]);
+
+  // Quando cambia la misura del foglio o la tavola scelta: aggiorna testi e inquadratura.
+  const sheetKey = sheetView ? pageKey(sheetView.zoneId) : null;
+  useEffect(() => {
+    if (!sheetSize || !sheetKey || document.body.classList.contains('printing')) return;
+    useStore.getState().setTextScale(sheetSize[0] / SHEET_REF_WIDTH);
+    const map = mapApi.map;
+    if (!map) return;
+    map.updateSize();
+    const s = useStore.getState();
+    const saved = s.project.sheet?.pages[sheetKey]?.extent;
+    if (saved) map.getView().fit(saved, { padding: [0, 0, 0, 0] });
+    else mapApi.fit(sheetCoords(s.project, s.sheetView?.zoneId ?? null), 60, 0);
+  }, [sheetSize, sheetKey]);
+
+  const startPrint = () => {
+    if (!sheetView) return;
     st.select(null);
-    st.setLabelMode(printMode);
-    setPrintJob({ title: zone ? zone.name : 'COMPLESSIVO', mode: printMode, paper });
-    // Lascia a React il tempo di mostrare il cartiglio prima di stampare.
-    setTimeout(
-      () =>
-        mapApi.print(coords, paper, () => {
-          setPrintJob(null);
-          useStore.getState().setLabelMode(previousMode);
-        }),
-      100,
-    );
+    setTimeout(() => mapApi.print(sheetView.paper, () => {}), 50);
   };
 
   return (
@@ -167,8 +176,11 @@ export default function App() {
               Foto
               <input type="range" min={0} max={1} step={0.05} value={photoOpacity} onChange={(e) => st.setPhotoOpacity(parseFloat(e.target.value))} />
             </label>
-            <button className="primary" onClick={() => setPrintOpen(true)}>
-              Stampa…
+            <button
+              className={sheetView ? 'active' : 'primary'}
+              onClick={() => st.setSheetView(sheetView ? null : { zoneId: null, paper: 'A3' })}
+            >
+              {sheetView ? 'Chiudi tavola' : 'Tavola / Stampa…'}
             </button>
           </div>
         )}
@@ -190,62 +202,20 @@ export default function App() {
         </div>
       )}
 
-      <main className="main" hidden={view === 'tabelle'}>
-        <div className="print-sheet">
+      <main className={sheetView ? 'main sheet-mode' : 'main'} hidden={view === 'tabelle'}>
+        <div className="sheet-area" ref={areaRef}>
+        <div
+          className={sheetView ? 'print-sheet sheet' : 'print-sheet'}
+          style={sheetView && sheetSize ? { width: sheetSize[0], height: sheetSize[1] } : undefined}
+        >
           <MapView tiffFile={tiffFile} mode={mode} onModeChange={setMode} onMessage={onMessage} />
-          {printJob && (
-            <div className="cartouche">
-              <div className="c-title">PARCO ASSISTENZE – {printJob.title}</div>
-              <div>{printJob.mode === 'dim' ? 'Dimensioni piazzole (m)' : 'Numeri di gara'}</div>
-              <div className="muted">
-                {project.name} · {new Date().toLocaleDateString('it-IT')} · {printJob.paper}
-              </div>
-            </div>
-          )}
+          <SheetOverlay />
         </div>
-        <Inspector />
+        </div>
+        {sheetView ? <SheetPanel onPrint={startPrint} /> : <Inspector />}
       </main>
-      <Tables full={view === 'tabelle'} />
+      {(view === 'tabelle' || !sheetView) && <Tables full={view === 'tabelle'} />}
 
-      {printOpen && (
-        <div className="modal-bg" onClick={() => setPrintOpen(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Stampa tavola</h3>
-            <label>
-              Cosa stampare
-              <select value={printZone} onChange={(e) => setPrintZone(e.target.value)}>
-                <option value="">Complessivo (tutte le zone)</option>
-                {project.zones.map((z) => (
-                  <option key={z.id} value={z.id}>
-                    {z.name} ({project.groups.filter((g) => g.pos && sameName(g.area, z.name)).length} piazzole)
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Versione
-              <select value={printMode} onChange={(e) => setPrintMode(e.target.value as LabelMode)}>
-                <option value="dim">Dimensioni (codice GRP e misure)</option>
-                <option value="num">Numeri di gara</option>
-              </select>
-            </label>
-            <label>
-              Formato
-              <select value={paper} onChange={(e) => setPaper(e.target.value as 'A3' | 'A2')}>
-                <option value="A3">A3 orizzontale</option>
-                <option value="A2">A2 orizzontale</option>
-              </select>
-            </label>
-            <p className="muted">Nella finestra di stampa scegli “Salva come PDF” per avere il file, con margini “Nessuno”.</p>
-            <div className="buttons">
-              <button onClick={() => setPrintOpen(false)}>Annulla</button>
-              <button className="primary" onClick={startPrint}>
-                Stampa
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       <input
         ref={tiffInput}

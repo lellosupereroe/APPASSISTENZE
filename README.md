@@ -42,7 +42,14 @@ Poi apri http://localhost:5173 nel browser.
    - Frecce: sposta di 0,10 m (con `Shift` di 1 m).
    - `Canc`: toglie la piazzola dalla mappa.
 5. Le piazzole **sovrapposte** diventano viola. Quelle **fuori zona** hanno il bordo tratteggiato.
-6. **Stampa…**: scegli la zona, la versione e il formato. Per avere il PDF scegli "Salva come PDF" con margini "Nessuno".
+6. **Tavola / Stampa…** apre l'anteprima del foglio (A3 o A2):
+   - scegli la tavola (complessivo o una zona) e la versione (Numeri o Dimensioni);
+   - sposta e zooma la mappa per l'inquadratura, che viene ricordata per ogni tavola;
+   - scegli in quale angolo mettere il riquadro info e il titolo dell'area;
+   - carica i loghi e scrivi contatti e avviso (uguali in tutte le tavole);
+   - **Stampa / PDF** stampa esattamente quello che vedi. Per il PDF scegli "Salva come PDF" con margini "Nessuno".
+7. Ogni zona ha una **lettera** (AREA A, AREA B…). Nel complessivo l'etichetta con il becco colorato si trascina col mouse.
+8. **+ Jolly** aggiunge una piazzola di riserva blu, non assegnata: nel riepilogo zone sono contate a parte.
 
 Il progetto si salva da solo nel browser. **Salva** scarica un file `.json` con zone, piazzole e dati, e **Apri…** lo riapre. La foto non è inclusa nel file e va ricaricata.
 

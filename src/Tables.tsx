@@ -56,6 +56,16 @@ export default function Tables({ full = false }: { full?: boolean }) {
             >
               + Gruppo
             </button>
+            <button
+              title="Piazzola di riserva, non assegnata (blu)"
+              onClick={() => {
+                let n = 1;
+                while (project.groups.some((g) => g.code === `J${n}`)) n++;
+                st.addGroup({ code: `J${n}`, displayCode: `J${n}`, team: '', length: 10, width: 8, area: '', note: '', kind: 'jolly' });
+              }}
+            >
+              + Jolly
+            </button>
           </>
         )}
         {tab === 'vetture' && (
@@ -119,7 +129,11 @@ export default function Tables({ full = false }: { full?: boolean }) {
                         <input className="w-code" value={g.displayCode} onChange={(e) => st.updateGroup(g.code, { displayCode: e.target.value })} />
                       </td>
                       <td>
-                        <input value={g.label ?? g.team} onChange={(e) => st.updateGroup(g.code, g.label ? { label: e.target.value } : { team: e.target.value })} />
+                        {g.kind === 'jolly' ? (
+                          <span className="jolly-tag">jolly – riserva</span>
+                        ) : (
+                          <input value={g.label ?? g.team} onChange={(e) => st.updateGroup(g.code, g.label ? { label: e.target.value } : { team: e.target.value })} />
+                        )}
                       </td>
                       <td>
                         <input className="w-num" type="number" step="0.5" value={g.length} onChange={(e) => num(e.target.value) > 0 && st.updateGroup(g.code, { length: num(e.target.value) })} />
@@ -189,10 +203,12 @@ export default function Tables({ full = false }: { full?: boolean }) {
           <table>
             <thead>
               <tr>
+                <th>Lettera</th>
                 <th>Zona</th>
                 <th>Colore</th>
                 <th>Superficie zona</th>
                 <th>Gruppi</th>
+                <th>Jolly</th>
                 <th>m² richiesti</th>
                 <th>Posizionati</th>
                 <th>Problemi</th>
@@ -204,12 +220,17 @@ export default function Tables({ full = false }: { full?: boolean }) {
                 .filter((name) => matches(filter, name))
                 .map((name) => {
                   const zone = project.zones.find((z) => sameName(z.name, name));
-                  const gs = project.groups.filter((g) => sameName(g.area, name));
+                  const inArea = project.groups.filter((g) => sameName(g.area, name));
+                  const gs = inArea.filter((g) => g.kind !== 'jolly');
+                  const jolly = inArea.filter((g) => g.kind === 'jolly');
                   const req = gs.reduce((s, g) => s + g.length * g.width, 0);
                   const nProb = gs.filter((g) => problems.overlaps.has(g.code) || problems.outside.has(g.code)).length;
                   const isSel = zone && selection?.kind === 'zone' && selection.id === zone.id;
                   return (
                     <tr key={name} className={isSel ? 'selected' : ''}>
+                      <td>
+                        {zone && <input className="w-code" value={zone.letter ?? ''} maxLength={3} onChange={(e) => st.updateZone(zone.id, { letter: e.target.value.toUpperCase() })} />}
+                      </td>
                       <td>
                         {zone ? (
                           <input value={zone.name} onChange={(e) => st.updateZone(zone.id, { name: e.target.value.toUpperCase() })} />
@@ -222,6 +243,9 @@ export default function Tables({ full = false }: { full?: boolean }) {
                       <td>{zone && <input type="color" value={zone.color} onChange={(e) => st.updateZone(zone.id, { color: e.target.value })} />}</td>
                       <td className="right">{zone ? `${formatM(polygonArea(zone.coords))} m²` : '–'}</td>
                       <td className="right">{gs.length}</td>
+                      <td className="right">
+                        {jolly.length ? `${jolly.length} (${formatM(jolly.reduce((t, g) => t + g.length * g.width, 0))} m²)` : '–'}
+                      </td>
                       <td className="right">{formatM(req)} m²</td>
                       <td className="right">
                         {gs.filter((g) => g.pos).length}/{gs.length}

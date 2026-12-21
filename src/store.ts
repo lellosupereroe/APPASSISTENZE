@@ -1,8 +1,20 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { Group, LabelMode, Placement, Project, Selection, Vehicle, Zone } from './types';
+import type { Group, LabelMode, Paper, Placement, Project, Selection, SheetPage, SheetSettings, Vehicle, Zone } from './types';
 
 export const ZONE_COLORS = ['#e8730c', '#1f7a1f', '#1f6fd1', '#c81fc8', '#4b2a9a', '#0aa39b', '#b8860b'];
+
+export const DEFAULT_PAGE: SheetPage = { info: 'tr', title: 'bl' };
+
+export function defaultSheet(): SheetSettings {
+  return { logos: [], infoTitle: 'INFO ASSISTENZA', infoText: '', warning: '', pages: {} };
+}
+
+/** Tavola aperta in anteprima: zoneId null = complessivo. */
+export interface SheetView {
+  zoneId: string | null;
+  paper: Paper;
+}
 
 export function emptyProject(): Project {
   return { version: 1, name: 'Nuovo progetto', crs: null, tiffName: null, zones: [], groups: [], vehicles: [] };
@@ -18,6 +30,14 @@ interface State {
   view: 'mappa' | 'tabelle';
   setView: (v: 'mappa' | 'tabelle') => void;
   photoOpacity: number;
+  /** Anteprima tavola aperta (null = mappa normale). */
+  sheetView: SheetView | null;
+  setSheetView: (v: SheetView | null) => void;
+  /** Fattore per i testi della mappa: 1 a schermo, proporzionale al foglio in anteprima e stampa. */
+  textScale: number;
+  setTextScale: (k: number) => void;
+  updateSheet: (patch: Partial<SheetSettings>) => void;
+  updatePage: (key: string, patch: Partial<SheetPage>) => void;
   setProject: (p: Project) => void;
   rename: (name: string) => void;
   select: (s: Selection) => void;
@@ -48,7 +68,19 @@ export const useStore = create<State>()(
       view: 'mappa',
       setView: (view) => set({ view }),
       photoOpacity: 0.6,
-      setProject: (project) => set((s) => ({ project, selection: null, loadId: s.loadId + 1 })),
+      sheetView: null,
+      setSheetView: (sheetView) => set({ sheetView, selection: null }),
+      textScale: 1,
+      setTextScale: (textScale) => set({ textScale }),
+      updateSheet: (patch) => set((s) => mapProject(s, (p) => ({ sheet: { ...(p.sheet ?? defaultSheet()), ...patch } }))),
+      updatePage: (key, patch) =>
+        set((s) =>
+          mapProject(s, (p) => {
+            const sheet = p.sheet ?? defaultSheet();
+            return { sheet: { ...sheet, pages: { ...sheet.pages, [key]: { ...DEFAULT_PAGE, ...sheet.pages[key], ...patch } } } };
+          }),
+        ),
+      setProject: (project) => set((s) => ({ project, selection: null, sheetView: null, loadId: s.loadId + 1 })),
       rename: (name) => set((s) => mapProject(s, () => ({ name }))),
       select: (selection) => set({ selection }),
       setLabelMode: (labelMode) => set({ labelMode }),
@@ -99,6 +131,7 @@ export function newId(): string {
 
 /** Numeri di gara (o etichetta) da mostrare nella piazzola in tavola Num. */
 export function groupNumbers(g: Group, vehicles: Vehicle[]): string[] {
+  if (g.kind === 'jolly') return [];
   if (g.label) return [g.label];
   return vehicles
     .filter((v) => v.groupCode === g.code && v.status !== 'ritirato')
@@ -106,4 +139,14 @@ export function groupNumbers(g: Group, vehicles: Vehicle[]): string[] {
     .filter((n): n is number => n !== null)
     .sort((a, b) => a - b)
     .map(String);
+}
+
+/** Lettere libere per una nuova zona (A, B, C…). */
+export function nextLetter(zones: Zone[]): string {
+  const used = new Set(zones.map((z) => (z.letter ?? '').toUpperCase()));
+  for (let i = 0; i < 26; i++) {
+    const l = String.fromCharCode(65 + i);
+    if (!used.has(l)) return l;
+  }
+  return '';
 }

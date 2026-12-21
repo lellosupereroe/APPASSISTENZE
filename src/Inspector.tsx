@@ -18,7 +18,7 @@ export default function Inspector() {
     return (
       <aside className="inspector">
         <h3>
-          Gruppo {g.displayCode} {g.label && <small>{g.label}</small>}
+          {g.kind === 'jolly' ? 'Jolly' : 'Gruppo'} {g.displayCode} {g.label && <small>{g.label}</small>}
         </h3>
         <label>
           Team
@@ -93,10 +93,22 @@ export default function Inspector() {
     return (
       <aside className="inspector">
         <h3>Zona</h3>
-        <label>
-          Nome
-          <input value={z.name} onChange={(e) => st.updateZone(z.id, { name: e.target.value.toUpperCase() })} />
-        </label>
+        <div className="row">
+          <label style={{ flex: '0 0 70px' }}>
+            Lettera
+            <input value={z.letter ?? ''} maxLength={3} onChange={(e) => st.updateZone(z.id, { letter: e.target.value.toUpperCase() })} />
+          </label>
+          <label>
+            Nome
+            <input value={z.name} onChange={(e) => st.updateZone(z.id, { name: e.target.value.toUpperCase() })} />
+          </label>
+        </div>
+        <p className="muted">Nel complessivo l'etichetta “AREA {z.letter || '?'}” si trascina con il mouse.</p>
+        {z.labelPos && (
+          <button className="small" onClick={() => st.updateZone(z.id, { labelPos: undefined })}>
+            Riporta l'etichetta sopra la zona
+          </button>
+        )}
         <label>
           Colore
           <input type="color" value={z.color} onChange={(e) => st.updateZone(z.id, { color: e.target.value })} />
