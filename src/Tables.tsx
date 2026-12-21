@@ -31,6 +31,11 @@ export default function Tables({ full = false }: { full?: boolean }) {
   const noZone = project.groups.filter((g) => g.kind !== 'jolly' && !drawnZones.some((z) => sameName(z.name, g.area)));
 
   const placed = project.groups.filter((g) => g.pos).length;
+  // Le assistenze scritte nelle vetture (gommisti esclusi): sono le voci del menu nei Gruppi.
+  const teamNames = useMemo(
+    () => [...new Set(project.vehicles.filter((v) => v.priority !== 'GM' && v.team.trim()).map((v) => v.team.trim()))].sort((a, b) => a.localeCompare(b)),
+    [project.vehicles],
+  );
 
   return (
     <div className={full ? 'tables full' : 'tables'}>
@@ -142,7 +147,23 @@ export default function Tables({ full = false }: { full?: boolean }) {
                         {g.kind === 'jolly' ? (
                           <span className="jolly-tag">jolly – riserva</span>
                         ) : (
-                          <input value={g.label ?? g.team} onChange={(e) => st.updateGroup(g.code, g.label ? { label: e.target.value } : { team: e.target.value })} />
+                          g.label ? (
+                            <input value={g.label} onChange={(e) => st.updateGroup(g.code, { label: e.target.value })} />
+                          ) : (
+                            <select value={g.team} onClick={(e) => e.stopPropagation()} onChange={(e) => st.setGroupTeam(g.code, e.target.value)}>
+                              <option value="">— scegli —</option>
+                              {g.team && !teamNames.some((t) => sameName(t, g.team)) && <option value={g.team}>{g.team} (nessuna vettura)</option>}
+                              {teamNames.map((t) => {
+                                const other = project.groups.find((x) => x.code !== g.code && x.kind !== 'jolly' && sameName(x.team, t));
+                                return (
+                                  <option key={t} value={t}>
+                                    {t}
+                                    {other ? ` (ora nel gruppo ${other.displayCode})` : ''}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          )
                         )}
                       </td>
                       <td>

@@ -78,6 +78,8 @@ interface State {
   addVehicle: (v: Vehicle) => void;
   /** Imposta il team di assistenza e mette la vettura nel gruppo di quel team (creandolo se manca). */
   setVehicleTeam: (id: string, team: string) => void;
+  /** Assegna a un gruppo un'assistenza: tutte le vetture con quell'assistenza passano in quel gruppo. */
+  setGroupTeam: (code: string, team: string) => void;
   deleteVehicle: (id: string) => void;
 }
 
@@ -179,6 +181,7 @@ export const useStore = create<State>()(
         set((s) => mapProject(s, (p) => ({ vehicles: p.vehicles.map((v) => (v.id === id ? { ...v, ...patch } : v)) }))),
       addVehicle: (v) => set((s) => mapProject(s, (p) => ({ vehicles: [...p.vehicles, v] }))),
       setVehicleTeam: (id, team) => set((s) => mapProject(s, (p) => assignTeam(p, id, team))),
+      setGroupTeam: (code, team) => set((s) => mapProject(s, (p) => assignGroupTeam(p, code, team))),
       deleteVehicle: (id) => set((s) => mapProject(s, (p) => ({ vehicles: p.vehicles.filter((v) => v.id !== id) }))),
     }),
     {
@@ -287,4 +290,33 @@ function assignTeam(p: Project, id: string, rawTeam: string): Partial<Project> {
     groups,
     vehicles: p.vehicles.map((x) => (x.id === id ? { ...x, team: finalTeam, groupCode, area } : x)),
   };
+}
+
+/**
+ * Il gruppo diventa la piazzola dell'assistenza scelta: le vetture con quell'assistenza ci entrano
+ * (lasciando gli altri gruppi); quelle che c'erano con un'altra assistenza vanno nel gruppo della loro.
+ */
+function assignGroupTeam(p: Project, code: string, team: string): Partial<Project> {
+  const g = p.groups.find((x) => x.code === code);
+  if (!g) return {};
+  let groups = p.groups.map((x) => (x.code === code ? { ...x, team } : x));
+  const emptied = new Set<string>();
+  let vehicles = p.vehicles.map((v) => {
+    if (v.priority === 'GM') return v;
+    if (team && sameName(v.team, team) && v.groupCode !== code) {
+      if (v.groupCode) emptied.add(v.groupCode);
+      return { ...v, team, groupCode: code, area: g.area || v.area };
+    }
+    return v;
+  });
+  // Chi era nel gruppo con un'altra assistenza si riassegna in base alla propria.
+  let proj: Project = { ...p, groups, vehicles };
+  for (const v of vehicles.filter((x) => x.groupCode === code && x.priority !== 'GM' && !sameName(x.team, team))) {
+    proj = { ...proj, ...assignTeam({ ...proj, vehicles: proj.vehicles.map((x) => (x.id === v.id ? { ...x, groupCode: '' } : x)) }, v.id, v.team) };
+  }
+  groups = proj.groups;
+  vehicles = proj.vehicles;
+  // I gruppi rimasti vuoti e non ancora sulla mappa si tolgono.
+  groups = groups.filter((x) => !emptied.has(x.code) || x.code === code || x.pos || vehicles.some((v) => v.groupCode === x.code));
+  return { groups, vehicles };
 }
