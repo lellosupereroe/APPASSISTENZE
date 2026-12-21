@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useStore, groupNumbers, newId } from './store';
+import { useStore, groupNumbers, newId, nextGroupCode } from './store';
 import { placeGroup, showOnMap, zoomToGroup } from './actions';
 import { findProblems, formatM, polygonArea, sameName } from './geom';
 import type { Group, Vehicle, VehicleStatus } from './types';
@@ -52,9 +52,7 @@ export default function Tables({ full = false }: { full?: boolean }) {
             </label>
             <button
               onClick={() => {
-                const n = project.groups.length + 1;
-                let code = String(n).padStart(3, '0');
-                while (project.groups.some((g) => g.code === code)) code += '_';
+                const code = nextGroupCode(project.groups);
                 st.addGroup({ code, displayCode: code, team: '', length: 10, width: 8, area: '', note: '' });
               }}
             >
@@ -101,6 +99,12 @@ export default function Tables({ full = false }: { full?: boolean }) {
         )}
       </div>
 
+      {/* Suggerimenti per il team: così si scrive uguale e la vettura finisce nel gruppo giusto. */}
+      <datalist id="team-list">
+        {[...new Set(project.groups.filter((g) => g.kind !== 'jolly' && g.team).map((g) => g.team))].sort().map((t) => (
+          <option key={t} value={t} />
+        ))}
+      </datalist>
       <div className="table-wrap">
         {tab === 'gruppi' && (
           <table>
@@ -126,6 +130,7 @@ export default function Tables({ full = false }: { full?: boolean }) {
                   if (problems.overlaps.has(g.code)) warn.push(`sovrapposta a ${problems.overlaps.get(g.code)!.join(', ')}`);
                   if (problems.outside.has(g.code)) warn.push('fuori zona');
                   if (g.sizeVariants) warn.push(`misure diverse: ${g.sizeVariants.join(' / ')}`);
+                  if (g.kind !== 'jolly' && !project.vehicles.some((v) => v.groupCode === g.code)) warn.push('nessuna vettura');
                   const isSel = selection?.kind === 'group' && selection.code === g.code;
                   return (
                     <tr key={g.code} className={isSel ? 'selected' : ''} onClick={() => st.select({ kind: 'group', code: g.code })}>
@@ -322,7 +327,15 @@ function VehicleRow({ v, groups, areaNames, full }: { v: Vehicle; groups: Group[
         <input className="w-num" type="number" value={v.num ?? ''} onChange={(e) => up({ num: e.target.value === '' ? null : parseInt(e.target.value, 10) })} />
       </td>
       <td>
-        <input value={v.team} onChange={(e) => up({ team: e.target.value })} />
+        {/* Il gruppo si assegna quando si esce dalla casella (o con Invio), non a ogni lettera. */}
+        <input
+          key={v.team}
+          defaultValue={v.team}
+          list="team-list"
+          placeholder="team assistenza"
+          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          onBlur={(e) => e.target.value !== v.team && st.setVehicleTeam(v.id, e.target.value)}
+        />
       </td>
       <td>
         <select className="w-prio" value={v.priority} onChange={(e) => up({ priority: e.target.value as Vehicle['priority'] })}>

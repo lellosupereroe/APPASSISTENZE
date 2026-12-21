@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { rectCorners, sameName, zoneAt } from './geom';
+import { parseSize, rectCorners, sameName, zoneAt } from './geom';
 import type { Group, LabelMode, Note, NoteKind, Paper, Placement, Project, Selection, SheetPage, SheetSettings, Vehicle, Zone } from './types';
 
 /** Mappa web di sfondo: nessuna, OpenStreetMap o foto satellitare. */
@@ -76,6 +76,8 @@ interface State {
   deleteGroup: (code: string) => void;
   updateVehicle: (id: string, patch: Partial<Vehicle>) => void;
   addVehicle: (v: Vehicle) => void;
+  /** Imposta il team di assistenza e mette la vettura nel gruppo di quel team (creandolo se manca). */
+  setVehicleTeam: (id: string, team: string) => void;
   deleteVehicle: (id: string) => void;
 }
 
@@ -142,9 +144,13 @@ export const useStore = create<State>()(
           mapProject(s, (p) => {
             const newCode = patch.code;
             const renamed = newCode !== undefined && newCode !== code;
+            // Rinominare il team di un gruppo rinomina il team delle sue vetture.
+            const team = patch.team;
             return {
               groups: p.groups.map((g) => (g.code === code ? { ...g, ...patch } : g)),
-              vehicles: renamed ? p.vehicles.map((v) => (v.groupCode === code ? { ...v, groupCode: newCode } : v)) : p.vehicles,
+              vehicles: p.vehicles.map((v) =>
+                v.groupCode !== code ? v : { ...v, ...(renamed ? { groupCode: newCode } : {}), ...(team !== undefined ? { team } : {}) },
+              ),
             };
           }),
         ),
@@ -172,6 +178,7 @@ export const useStore = create<State>()(
       updateVehicle: (id, patch) =>
         set((s) => mapProject(s, (p) => ({ vehicles: p.vehicles.map((v) => (v.id === id ? { ...v, ...patch } : v)) }))),
       addVehicle: (v) => set((s) => mapProject(s, (p) => ({ vehicles: [...p.vehicles, v] }))),
+      setVehicleTeam: (id, team) => set((s) => mapProject(s, (p) => assignTeam(p, id, team))),
       deleteVehicle: (id) => set((s) => mapProject(s, (p) => ({ vehicles: p.vehicles.filter((v) => v.id !== id) }))),
     }),
     {
@@ -223,3 +230,61 @@ export const NOTE_NAMES: Record<NoteKind, string> = {
   callout: 'Etichetta con freccia',
   co: 'Controllo orario',
 };
+
+/** Gruppo "normale" (non jolly, non gommista): quelli che si formano per team di assistenza. */
+const isTeamGroup = (g: Group) => g.kind !== 'jolly' && g.displayCode !== 'G';
+
+/** Prossimo codice gruppo libero: 001, 002, … dopo il numero più alto già usato. */
+export function nextGroupCode(groups: Group[]): string {
+  const nums = groups.map((g) => parseInt(g.code, 10)).filter((n) => Number.isFinite(n));
+  let n = (nums.length ? Math.max(...nums) : 0) + 1;
+  while (groups.some((g) => g.code === String(n).padStart(3, '0'))) n++;
+  return String(n).padStart(3, '0');
+}
+
+/**
+ * Tutte le vetture con lo stesso team di assistenza stanno nello stesso gruppo (una piazzola):
+ * scrivendo il team, la vettura entra nel gruppo di quel team, oppure ne nasce uno nuovo.
+ * Un gruppo rimasto vuoto sparisce se non è ancora sulla mappa.
+ */
+function assignTeam(p: Project, id: string, rawTeam: string): Partial<Project> {
+  const team = rawTeam.trim().replace(/\s+/g, ' ');
+  const v = p.vehicles.find((x) => x.id === id);
+  if (!v) return {};
+  let groups = p.groups;
+  const old = groups.find((g) => g.code === v.groupCode);
+  const othersInOld = old ? p.vehicles.filter((x) => x.id !== id && x.groupCode === old.code).length : 0;
+  let groupCode = v.groupCode;
+  let area = v.area;
+  let finalTeam = team;
+
+  if (v.priority === 'GM') {
+    // I gommisti hanno ognuno la sua piazzola: il team ne cambia solo il nome.
+    if (old) groups = groups.map((g) => (g.code === old.code ? { ...g, team, label: team || g.label } : g));
+  } else if (!team) {
+    groupCode = '';
+  } else {
+    const target = groups.find((g) => isTeamGroup(g) && sameName(g.team, team));
+    if (target) {
+      groupCode = target.code;
+      area = target.area || area;
+      finalTeam = target.team; // scritto come nel gruppo
+    } else if (old && isTeamGroup(old) && othersInOld === 0) {
+      // Era da sola nel suo gruppo: si rinomina il gruppo (tiene codice e posizione sulla mappa).
+      groups = groups.map((g) => (g.code === old.code ? { ...g, team } : g));
+    } else {
+      const code = nextGroupCode(groups);
+      const size = parseSize(v.size) ?? [10, 8];
+      groups = [...groups, { code, displayCode: code, team, length: size[0], width: size[1], area: v.area, note: '' }];
+      groupCode = code;
+    }
+  }
+  // Il vecchio gruppo, se ora è vuoto e non ancora disegnato, si toglie.
+  if (old && old.code !== groupCode && othersInOld === 0 && !old.pos && isTeamGroup(old)) {
+    groups = groups.filter((g) => g.code !== old.code);
+  }
+  return {
+    groups,
+    vehicles: p.vehicles.map((x) => (x.id === id ? { ...x, team: finalTeam, groupCode, area } : x)),
+  };
+}
