@@ -267,9 +267,13 @@ export default function App() {
                   Mappa dal web (serve internet)
                   <select value={basemap} onChange={(e) => st.setBasemap(e.target.value as Basemap)}>
                     <option value="none">Nessuna</option>
-                    <option value="osm">Stradale (OpenStreetMap)</option>
-                    <option value="topo">Topografica</option>
-                    <option value="sat">Satellite</option>
+                    <option value="osm">OpenStreetMap classica</option>
+                    <option value="hot">OpenStreetMap a colori tenui</option>
+                    <option value="street">Stradale pulita (Esri)</option>
+                    <option value="gray">Grigio chiaro (Esri)</option>
+                    <option value="opentopo">Topografica con curve di livello (OpenTopoMap)</option>
+                    <option value="topo">Topografica chiara (Esri)</option>
+                    <option value="sat">Satellite (Esri)</option>
                   </select>
                 </label>
                 {basemap !== 'none' && (

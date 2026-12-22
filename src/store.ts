@@ -4,10 +4,14 @@ import { parseSize, rectCorners, sameName, zoneAt } from './geom';
 import type { Group, LabelMode, Note, NoteKind, Paper, Placement, Project, Selection, SheetPage, SheetSettings, Vehicle, Zone } from './types';
 
 /** Mappa web di sfondo: nessuna, OpenStreetMap o foto satellitare. */
-export type Basemap = 'none' | 'osm' | 'topo' | 'sat';
+export type Basemap = 'none' | 'osm' | 'hot' | 'street' | 'gray' | 'opentopo' | 'topo' | 'sat';
 
 export const BASEMAP_CREDITS: Record<Exclude<Basemap, 'none'>, string> = {
   osm: '© OpenStreetMap contributors',
+  hot: '© OpenStreetMap contributors, stile Humanitarian (HOT), tiles OSM France',
+  street: 'Mappa stradale © Esri e collaboratori',
+  gray: 'Mappa © Esri e collaboratori',
+  opentopo: '© OpenStreetMap contributors, SRTM · stile © OpenTopoMap (CC-BY-SA)',
   topo: 'Mappa © Esri e collaboratori',
   sat: 'Foto satellitare © Esri, Maxar, Earthstar Geographics',
 };

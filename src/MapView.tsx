@@ -69,6 +69,8 @@ interface BasemapServer {
 }
 
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
+const OSM_FR: BasemapServer = { name: 'OpenStreetMap France', url: 'https://{a-c}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', maxZoom: 19, credit: '© OpenStreetMap contributors, tiles OSM France' };
+const ESRI_STREET: BasemapServer = { name: 'Esri', url: `${ESRI}/World_Street_Map/MapServer/tile/{z}/{y}/{x}`, maxZoom: 19, credit: BASEMAP_CREDITS.street };
 
 /**
  * Server per ogni mappa di sfondo, in ordine: se il primo non risponde si passa da soli al successivo.
@@ -76,9 +78,13 @@ const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
  * (risponde con l'immagine "API key required", che non si riconosce come errore): nessuno dei due è in elenco.
  */
 const BASEMAP_SERVERS: Record<Exclude<Basemap, 'none'>, BasemapServer[]> = {
-  osm: [
-    { name: 'OpenStreetMap France', url: 'https://{a-c}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', maxZoom: 19, credit: '© OpenStreetMap contributors, tiles OSM France' },
-    { name: 'Esri', url: `${ESRI}/World_Street_Map/MapServer/tile/{z}/{y}/{x}`, maxZoom: 19, credit: 'Mappa stradale © Esri e collaboratori' },
+  osm: [OSM_FR, ESRI_STREET],
+  hot: [{ name: 'OpenStreetMap HOT', url: 'https://{a-c}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', maxZoom: 19, credit: BASEMAP_CREDITS.hot }, OSM_FR, ESRI_STREET],
+  street: [ESRI_STREET, OSM_FR],
+  gray: [{ name: 'Esri', url: `${ESRI}/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}`, maxZoom: 16, credit: BASEMAP_CREDITS.gray }],
+  opentopo: [
+    { name: 'OpenTopoMap', url: 'https://{a-c}.tile.opentopomap.org/{z}/{x}/{y}.png', maxZoom: 17, credit: BASEMAP_CREDITS.opentopo },
+    { name: 'Esri', url: `${ESRI}/World_Topo_Map/MapServer/tile/{z}/{y}/{x}`, maxZoom: 19, credit: BASEMAP_CREDITS.topo },
   ],
   topo: [{ name: 'Esri', url: `${ESRI}/World_Topo_Map/MapServer/tile/{z}/{y}/{x}`, maxZoom: 19, credit: BASEMAP_CREDITS.topo }],
   sat: [{ name: 'Esri', url: `${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, maxZoom: 19, credit: BASEMAP_CREDITS.sat }],
