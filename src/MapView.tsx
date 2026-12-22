@@ -72,11 +72,11 @@ const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 
 /**
  * Server per ogni mappa di sfondo, in ordine: se il primo non risponde si passa da soli al successivo.
- * OpenStreetMap ufficiale rifiuta le pagine aperte da file (senza "referer"), quindi non è in elenco.
+ * OpenStreetMap ufficiale rifiuta le pagine aperte da file (senza "referer") e CARTO ora vuole una chiave
+ * (risponde con l'immagine "API key required", che non si riconosce come errore): nessuno dei due è in elenco.
  */
 const BASEMAP_SERVERS: Record<Exclude<Basemap, 'none'>, BasemapServer[]> = {
   osm: [
-    { name: 'CARTO', url: 'https://{a-d}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', maxZoom: 20, credit: '© OpenStreetMap contributors © CARTO' },
     { name: 'OpenStreetMap France', url: 'https://{a-c}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', maxZoom: 19, credit: '© OpenStreetMap contributors, tiles OSM France' },
     { name: 'Esri', url: `${ESRI}/World_Street_Map/MapServer/tile/{z}/{y}/{x}`, maxZoom: 19, credit: 'Mappa stradale © Esri e collaboratori' },
   ],
