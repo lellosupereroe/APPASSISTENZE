@@ -153,16 +153,17 @@ function ScaleBar({ metersPerMm, scale, widthMm }: { metersPerMm: number; scale?
 /** Pagine pronte per la stampa (visibili solo nella stampa). */
 export function PrintPages({ pages }: { pages: PrintPage[] }) {
   const basemap = useStore((s) => s.basemap);
+  const credit = useStore((s) => s.basemapCredit);
   return (
     <div className="print-pages">
       {pages.map((p, i) => (
-        <PrintSheet key={i} p={p} basemap={basemap} />
+        <PrintSheet key={i} p={p} basemap={basemap} credit={credit} />
       ))}
     </div>
   );
 }
 
-function PrintSheet({ p, basemap }: { p: PrintPage; basemap: Basemap }) {
+function PrintSheet({ p, basemap, credit }: { p: PrintPage; basemap: Basemap; credit: string }) {
   const paper = p.paper;
   const [w, h] = PAPER_MM[paper];
   return (
@@ -171,7 +172,7 @@ function PrintSheet({ p, basemap }: { p: PrintPage; basemap: Basemap }) {
             <img className="page-map" src={p.image} alt="" />
             <SheetBoxes zoneId={p.zoneId} paper={paper} />
             <ScaleBar metersPerMm={p.metersPerMm} scale={p.scale} widthMm={mapMm(paper)[0]} />
-            {basemap !== 'none' && <div className="credits">{BASEMAP_CREDITS[basemap]}</div>}
+            {basemap !== 'none' && <div className="credits">{credit || BASEMAP_CREDITS[basemap]}</div>}
           </div>
           <span className="fold top" style={{ height: `${FRAME_MM}mm` }} />
           <span className="fold bottom" style={{ height: `${FRAME_MM}mm` }} />

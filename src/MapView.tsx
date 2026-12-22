@@ -61,30 +61,32 @@ function featureCoords(f: Feature | FeatureLike): Coord[] {
   return [];
 }
 
-function basemapSource(b: Exclude<Basemap, 'none'>) {
+interface BasemapServer {
+  name: string;
+  url: string;
+  maxZoom: number;
+  credit: string;
+}
+
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
+
+/**
+ * Server per ogni mappa di sfondo, in ordine: se il primo non risponde si passa da soli al successivo.
+ * OpenStreetMap ufficiale rifiuta le pagine aperte da file (senza "referer"), quindi non è in elenco.
+ */
+const BASEMAP_SERVERS: Record<Exclude<Basemap, 'none'>, BasemapServer[]> = {
+  osm: [
+    { name: 'CARTO', url: 'https://{a-d}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', maxZoom: 20, credit: '© OpenStreetMap contributors © CARTO' },
+    { name: 'OpenStreetMap France', url: 'https://{a-c}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', maxZoom: 19, credit: '© OpenStreetMap contributors, tiles OSM France' },
+    { name: 'Esri', url: `${ESRI}/World_Street_Map/MapServer/tile/{z}/{y}/{x}`, maxZoom: 19, credit: 'Mappa stradale © Esri e collaboratori' },
+  ],
+  topo: [{ name: 'Esri', url: `${ESRI}/World_Topo_Map/MapServer/tile/{z}/{y}/{x}`, maxZoom: 19, credit: BASEMAP_CREDITS.topo }],
+  sat: [{ name: 'Esri', url: `${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, maxZoom: 19, credit: BASEMAP_CREDITS.sat }],
+};
+
+function basemapSource(s: BasemapServer) {
   // crossOrigin: le immagini devono poter finire nel PDF delle tavole.
-  // OpenStreetMap ufficiale rifiuta le pagine aperte da file (senza "referer"): si usano i server
-  // CARTO con gli stessi dati OpenStreetMap, che invece le accettano.
-  if (b === 'osm')
-    return new XYZ({
-      url: 'https://{a-d}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
-      crossOrigin: 'anonymous',
-      maxZoom: 20,
-      attributions: BASEMAP_CREDITS.osm,
-    });
-  if (b === 'topo')
-    return new XYZ({
-      url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
-      crossOrigin: 'anonymous',
-      maxZoom: 19,
-      attributions: BASEMAP_CREDITS.topo,
-    });
-  return new XYZ({
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    crossOrigin: 'anonymous',
-    maxZoom: 19,
-    attributions: BASEMAP_CREDITS.sat,
-  });
+  return new XYZ({ url: s.url, crossOrigin: 'anonymous', maxZoom: s.maxZoom, attributions: s.credit });
 }
 
 /**
@@ -656,8 +658,35 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
         );
         return;
       }
-      layers.basemapLayer = new TileLayer({ source: basemapSource(basemap), zIndex: -1, opacity: useStore.getState().basemapOpacity });
-      map.addLayer(layers.basemapLayer);
+      const servers = BASEMAP_SERVERS[basemap];
+      const use = (i: number) => {
+        const server = servers[i];
+        const source = basemapSource(server);
+        // Se il server rifiuta tutte le prime immagini (bloccato, irraggiungibile) si prova il successivo.
+        let ok = 0;
+        let failed = 0;
+        const current = () => layers.basemapLayer?.getSource() === source;
+        source.on('tileloadend', () => {
+          if (!current()) return;
+          ok++;
+          if (ok === 1 && i > 0) onMessage(`Mappa di sfondo: ${servers[0].name} non risponde, uso ${server.name}.`);
+        });
+        source.on('tileloaderror', () => {
+          if (!current()) return;
+          failed++;
+          if (ok > 0 || failed !== 4) return;
+          if (i + 1 < servers.length) use(i + 1);
+          else
+            onMessage(
+              'La mappa dal web non si carica: nessun server risponde. Controlla la connessione a internet; se sei su una rete aziendale o pubblica, potrebbe bloccare queste mappe.',
+            );
+        });
+        if (layers.basemapLayer) map.removeLayer(layers.basemapLayer);
+        layers.basemapLayer = new TileLayer({ source, zIndex: -1, opacity: useStore.getState().basemapOpacity });
+        map.addLayer(layers.basemapLayer);
+        useStore.getState().setBasemapCredit(server.credit);
+      };
+      use(0);
     };
     apply();
     map.on('change:view', apply);

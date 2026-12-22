@@ -7,7 +7,7 @@ import type { Group, LabelMode, Note, NoteKind, Paper, Placement, Project, Selec
 export type Basemap = 'none' | 'osm' | 'topo' | 'sat';
 
 export const BASEMAP_CREDITS: Record<Exclude<Basemap, 'none'>, string> = {
-  osm: '© OpenStreetMap contributors © CARTO',
+  osm: '© OpenStreetMap contributors',
   topo: 'Mappa © Esri e collaboratori',
   sat: 'Foto satellitare © Esri, Maxar, Earthstar Geographics',
 };
@@ -44,6 +44,9 @@ interface State {
   basemap: Basemap;
   setBasemap: (b: Basemap) => void;
   basemapOpacity: number;
+  /** Crediti del server da cui arriva davvero la mappa di sfondo (per la stampa). */
+  basemapCredit: string;
+  setBasemapCredit: (c: string) => void;
   setBasemapOpacity: (o: number) => void;
   /** Aggancio magnetico tra piazzole attivo. */
   snap: boolean;
@@ -98,6 +101,8 @@ export const useStore = create<State>()(
       basemap: 'none',
       setBasemap: (basemap) => set({ basemap }),
       basemapOpacity: 1,
+      basemapCredit: '',
+      setBasemapCredit: (basemapCredit) => set({ basemapCredit }),
       setBasemapOpacity: (basemapOpacity) => set({ basemapOpacity }),
       snap: true,
       setSnap: (snap) => set({ snap }),
