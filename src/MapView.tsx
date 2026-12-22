@@ -684,7 +684,7 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
         return;
       }
       const servers = BASEMAP_SERVERS[basemap];
-      const use = (i: number) => {
+      const tryServer = (i: number) => {
         const server = servers[i];
         const source = basemapSource(server);
         // Se il server rifiuta tutte le prime immagini (bloccato, irraggiungibile) si prova il successivo.
@@ -700,7 +700,7 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
           if (!current()) return;
           failed++;
           if (ok > 0 || failed !== 4) return;
-          if (i + 1 < servers.length) use(i + 1);
+          if (i + 1 < servers.length) tryServer(i + 1);
           else
             onMessage(
               'La mappa dal web non si carica: nessun server risponde. Controlla la connessione a internet; se sei su una rete aziendale o pubblica, potrebbe bloccare queste mappe.',
@@ -715,7 +715,7 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
         mapApi.basemapLayer = layers.basemapLayer;
         useStore.getState().setBasemapCredit(server.credit);
       };
-      use(0);
+      tryServer(0);
     };
     apply();
     map.on('change:view', apply);
