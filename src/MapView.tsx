@@ -15,6 +15,8 @@ import ImageLayer from 'ol/layer/Image';
 import ImageStatic from 'ol/source/ImageStatic';
 import TileLayer from 'ol/layer/Tile';
 import XYZ from 'ol/source/XYZ';
+import TileWMS from 'ol/source/TileWMS';
+import { PAT_CRS, PAT_LAYER, PAT_WMS } from './pat';
 import Draw from 'ol/interaction/Draw';
 import Translate from 'ol/interaction/Translate';
 import Modify from 'ol/interaction/Modify';
@@ -78,6 +80,7 @@ const ESRI_STREET: BasemapServer = { name: 'Esri', url: `${ESRI}/World_Street_Ma
  * (risponde con l'immagine "API key required", che non si riconosce come errore): nessuno dei due è in elenco.
  */
 const BASEMAP_SERVERS: Record<Exclude<Basemap, 'none'>, BasemapServer[]> = {
+  pat: [{ name: 'Provincia di Trento', url: PAT_WMS, maxZoom: 21, credit: BASEMAP_CREDITS.pat }],
   osm: [OSM_FR, ESRI_STREET],
   hot: [{ name: 'OpenStreetMap HOT', url: 'https://{a-c}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', maxZoom: 19, credit: BASEMAP_CREDITS.hot }, OSM_FR, ESRI_STREET],
   street: [ESRI_STREET, OSM_FR],
@@ -91,6 +94,15 @@ const BASEMAP_SERVERS: Record<Exclude<Basemap, 'none'>, BasemapServer[]> = {
 };
 
 function basemapSource(s: BasemapServer) {
+  if (s.url === PAT_WMS) {
+    // Senza crossOrigin: il server della Provincia non lo permette (per questo non va nelle stampe).
+    return new TileWMS({
+      url: PAT_WMS,
+      params: { LAYERS: PAT_LAYER, FORMAT: 'image/jpeg', VERSION: '1.3.0' },
+      projection: PAT_CRS,
+      attributions: s.credit,
+    });
+  }
   // crossOrigin: le immagini devono poter finire nel PDF delle tavole.
   return new XYZ({ url: s.url, crossOrigin: 'anonymous', maxZoom: s.maxZoom, attributions: s.credit });
 }
@@ -609,13 +621,18 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
         full.setStyle(photoStyle(source));
         if (info?.needsPreview) {
           // Foto pesante senza piramidi: da lontano si mostra un'anteprima ridotta, preparata una volta sola.
-          const threshold = fullResThreshold(info);
-          full.setMaxResolution(threshold);
+          // Se l'anteprima è a piena risoluzione, la lettura a pezzi del file non serve proprio.
+          const threshold = info.previewOnly ? 0 : fullResThreshold(info);
+          if (info.previewOnly) full.setVisible(false);
+          else full.setMaxResolution(threshold);
           const t0 = Date.now();
           photoPreview(
             tiffFile,
             info,
-            (f) => onMessage(`Preparo l'anteprima della foto (${info.width}×${info.height} px, solo la prima volta)… ${Math.round(f * 100)}%`),
+            (f) =>
+              onMessage(
+                `${info.previewOnly ? 'Preparo la foto' : "Preparo l'anteprima della foto"} (${info.width}×${info.height} px, solo la prima volta)… ${Math.round(f * 100)}%`,
+              ),
             () => cancelled,
           )
             .then((blob) => {
@@ -659,7 +676,9 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
       if (!getTransformFromProjections(proj, getProjection('EPSG:3857')!)) {
         onMessage(
           proj.getCode() === 'LOCALE-METRI'
-            ? 'Mappa di sfondo: serve un progetto in coordinate reali. Carica prima la foto GeoTIFF (basta una volta, poi il progetto le ricorda).'
+            ? basemap === 'pat'
+              ? 'Ortofoto della Provincia: premi “📍 Vai a San Martino di Castrozza” qui sotto, oppure carica prima la tua foto GeoTIFF.'
+              : 'Mappa di sfondo: serve un progetto in coordinate reali. Carica prima la foto GeoTIFF (basta una volta, poi il progetto le ricorda).'
             : `Mappa di sfondo non disponibile per il sistema di coordinate ${proj.getCode()}.`,
         );
         return;
@@ -688,8 +707,12 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
             );
         });
         if (layers.basemapLayer) map.removeLayer(layers.basemapLayer);
+        mapApi.basemapLayer = null;
         layers.basemapLayer = new TileLayer({ source, zIndex: -1, opacity: useStore.getState().basemapOpacity });
+        // Immagini senza permesso CORS: la stampa deve saltare questo livello.
+        layers.basemapLayer.set('noPrint', server.url === PAT_WMS);
         map.addLayer(layers.basemapLayer);
+        mapApi.basemapLayer = layers.basemapLayer;
         useStore.getState().setBasemapCredit(server.credit);
       };
       use(0);

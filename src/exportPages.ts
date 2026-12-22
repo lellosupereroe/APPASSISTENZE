@@ -72,6 +72,7 @@ function snapshot(map: OlMap): string {
 export async function renderPages(
   jobs: PrintJob[],
   onProgress: (done: number, total: number) => void,
+  onNotice?: (text: string) => void,
 ): Promise<PrintPage[]> {
   const map = mapApi.map;
   const sheetEl = document.querySelector<HTMLElement>('.print-sheet');
@@ -85,6 +86,15 @@ export async function renderPages(
   const style = document.createElement('style');
   document.head.appendChild(style);
   document.body.classList.add('exporting');
+
+  // Sfondi che il browser non lascia copiare (es. ortofoto WMS della Provincia): in stampa si saltano.
+  const hidden = mapApi.basemapLayer?.get('noPrint') && mapApi.basemapLayer.getVisible() ? mapApi.basemapLayer : null;
+  if (hidden) {
+    hidden.setVisible(false);
+    onNotice?.(
+      "L'ortofoto della Provincia vista dal web non può andare in stampa (il loro server non lo permette): per stamparla scaricala come GeoTIFF da “🗺 Sfondi” e caricala con “Foto GeoTIFF…”.",
+    );
+  }
 
   const pages: PrintPage[] = [];
   try {
@@ -131,6 +141,7 @@ export async function renderPages(
     await rendered(map);
     await wait(50);
     document.body.classList.remove('restoring');
+    hidden?.setVisible(true);
   }
   return pages;
 }

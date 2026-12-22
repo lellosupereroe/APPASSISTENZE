@@ -100,3 +100,11 @@ Il file Excel delle iscrizioni contiene nomi e telefoni: **non va messo nel repo
 
 - Gli strumenti di disegno sono nel pannello a destra (al posto della vecchia guida). Con ▶ il pannello si stringe e restano solo le icone; ◀ lo riapre.
 - Le tabelle sotto la mappa si chiudono con “▼ Chiudi” e si riaprono dalla barra “▲ Tabelle” in fondo. L'app ricorda come li hai lasciati.
+
+## Ortofoto della Provincia di Trento
+
+In “🗺 Sfondi” → *Ortofoto Provincia di Trento 2015 (20 cm)* l'app mostra l'ortofoto ufficiale dal servizio WMS pubblico della Provincia (SIAT). Serve internet.
+
+- Progetto nuovo, senza foto: “📍 Vai a San Martino di Castrozza” imposta il progetto nelle coordinate della Provincia (EPSG:25832) e porta lì la mappa.
+- Il server della Provincia non permette al browser di copiare le immagini, quindi l'ortofoto vista dal web **non va in stampa** (l'app la salta e lo dice). Per stamparla: inquadra il parco assistenze e premi “⬇ Scarica l'area visibile come GeoTIFF”, poi carica il file `.tif` con “Foto GeoTIFF…”. Si arriva a circa 800 m di lato a 20 cm/pixel; aree più grandi escono con meno dettaglio (il server non dà immagini oltre ~4000 pixel per lato).
+- I GeoTIFF “a strisce” come questi l'app li converte una volta sola in un'immagine a piena risoluzione (resta in memoria nel browser per le volte successive).

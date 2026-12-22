@@ -1,4 +1,5 @@
 import type OlMap from 'ol/Map';
+import type BaseLayer from 'ol/layer/Base';
 import type { Extent } from 'ol/extent';
 import type { Coord, Paper } from './types';
 
@@ -38,6 +39,8 @@ export const SCALES = [200, 250, 300, 400, 500, 750, 1000, 1250, 1500, 2000, 250
 /** Accesso alla mappa dal resto dell'app (centro vista, zoom, stampa). */
 export const mapApi = {
   map: null as OlMap | null,
+  /** Mappa di sfondo dal web attualmente mostrata. */
+  basemapLayer: null as BaseLayer | null,
 
   center(): Coord {
     const c = this.map?.getView().getCenter();

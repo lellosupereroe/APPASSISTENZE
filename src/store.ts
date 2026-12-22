@@ -4,9 +4,10 @@ import { parseSize, rectCorners, sameName, zoneAt } from './geom';
 import type { Group, LabelMode, Note, NoteKind, Paper, Placement, Project, Selection, SheetPage, SheetSettings, Vehicle, Zone } from './types';
 
 /** Mappa web di sfondo: nessuna, OpenStreetMap o foto satellitare. */
-export type Basemap = 'none' | 'osm' | 'hot' | 'street' | 'gray' | 'opentopo' | 'topo' | 'sat';
+export type Basemap = 'none' | 'pat' | 'osm' | 'hot' | 'street' | 'gray' | 'opentopo' | 'topo' | 'sat';
 
 export const BASEMAP_CREDITS: Record<Exclude<Basemap, 'none'>, string> = {
+  pat: 'Ortofoto 2015 © Provincia autonoma di Trento',
   osm: '© OpenStreetMap contributors',
   hot: '© OpenStreetMap contributors, stile Humanitarian (HOT), tiles OSM France',
   street: 'Mappa stradale © Esri e collaboratori',

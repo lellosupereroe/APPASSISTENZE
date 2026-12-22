@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import MapView, { type MapMode } from './MapView';
 import DrawTools from './DrawTools';
+import { patDownload, PAT_CRS, SAN_MARTINO } from './pat';
+import { fromLonLat } from 'ol/proj';
 import Tables from './Tables';
 import Inspector from './Inspector';
 import { emptyProject, useStore, type Basemap } from './store';
@@ -33,6 +35,57 @@ function useLocalFlag(key: string, initial: boolean): [boolean, (v: boolean) => 
       setV(nv);
     },
   ];
+}
+
+/** Ortofoto della Provincia di Trento: vai alla zona e scarica l'area visibile come GeoTIFF. */
+function PatTools({ onMessage }: { onMessage: (m: string) => void }) {
+  const crs = useStore((s) => s.project.crs);
+  const hasGeom = useStore((s) => s.project.zones.length > 0 || s.project.groups.some((g) => g.pos));
+  const goToSanMartino = () => {
+    useStore.getState().setCrs(PAT_CRS, null);
+    // La mappa rifà la vista nel nuovo sistema di coordinate: poi si va a San Martino.
+    setTimeout(() => {
+      const view = mapApi.map?.getView();
+      view?.setCenter(fromLonLat(SAN_MARTINO, PAT_CRS));
+      view?.setResolution(2);
+    }, 150);
+  };
+  const downloadArea = () => {
+    const map = mapApi.map;
+    const size = map?.getSize();
+    if (!map || !size) return;
+    const view = map.getView();
+    const d = patDownload(view.calculateExtent(size), view.getProjection().getCode());
+    if (!d) {
+      onMessage("L'area che vedi è fuori dalla Provincia di Trento: l'ortofoto lì non c'è.");
+      return;
+    }
+    window.open(d.url, '_blank');
+    const km = (m: number) => (m >= 1000 ? `${(m / 1000).toLocaleString('it-IT', { maximumFractionDigits: 2 })} km` : `${Math.round(m)} m`);
+    onMessage(
+      `Scarico l'ortofoto dell'area visibile: ${km(d.widthM)} × ${km(d.heightM)} a ${Math.round(d.res * 100)} cm/pixel` +
+        (d.res > 0.2 ? ' (per avere 20 cm, il massimo, avvicinati fino a un\'area di circa 800 m)' : '') +
+        '. Quando il file .tif è scaricato, caricalo con “Foto GeoTIFF…”: così va anche in stampa.',
+    );
+  };
+  return (
+    <div className="pat-tools">
+      {!crs && !hasGeom && (
+        <button onClick={goToSanMartino} title="Il progetto usa le coordinate della Provincia (EPSG:25832)">
+          📍 Vai a San Martino di Castrozza
+        </button>
+      )}
+      {crs && (
+        <button onClick={downloadArea} title="Inquadra la zona del parco assistenze, poi scarica">
+          ⬇ Scarica l'area visibile come GeoTIFF
+        </button>
+      )}
+      <p className="muted">
+        Si vede dal web ma non va in stampa (il server della Provincia non lo permette): per stampare, inquadra il parco assistenze e scaricala come GeoTIFF,
+        poi caricala con “Foto GeoTIFF…”. Fino a ~800 m di lato a 20 cm/pixel; aree più grandi escono meno dettagliate.
+      </p>
+    </div>
+  );
 }
 
 const DRAW_HINTS: Record<MapMode, string> = {
@@ -165,7 +218,7 @@ export default function App() {
   const printJobs = async (jobs: PrintJob[]) => {
     if (!sheetView) return;
     st.select(null);
-    const pages = await renderPages(jobs, (d, t) => setProgress(`Preparo le tavole… ${d}/${t}`));
+    const pages = await renderPages(jobs, (d, t) => setProgress(`Preparo le tavole… ${d}/${t}`), setMessage);
     setProgress(null);
     if (!pages.length) return;
     setPrintPages(pages);
@@ -267,6 +320,7 @@ export default function App() {
                   Mappa dal web (serve internet)
                   <select value={basemap} onChange={(e) => st.setBasemap(e.target.value as Basemap)}>
                     <option value="none">Nessuna</option>
+                    <option value="pat">Ortofoto Provincia di Trento 2015 (20 cm)</option>
                     <option value="osm">OpenStreetMap classica</option>
                     <option value="hot">OpenStreetMap a colori tenui</option>
                     <option value="street">Stradale pulita (Esri)</option>
@@ -282,6 +336,7 @@ export default function App() {
                     <input type="range" min={0} max={1} step={0.05} value={basemapOpacity} onChange={(e) => st.setBasemapOpacity(parseFloat(e.target.value))} />
                   </label>
                 )}
+                {basemap === 'pat' && <PatTools onMessage={setMessage} />}
                 <p className="muted">100% = coprente, 0% = invisibile. La mappa dal web sta sotto l'ortofoto.</p>
               </div>
             </details>

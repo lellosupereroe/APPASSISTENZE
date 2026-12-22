@@ -26,6 +26,12 @@ export interface PhotoInfo {
   /** Riduzione dell'anteprima (es. 4 = un pixel ogni 4). */
   factor: number;
   needsPreview: boolean;
+  /**
+   * File "a strisce" (non a riquadri) non troppo grande, es. quelli scaricati dal WMS della Provincia:
+   * OpenLayers lo legge male a pezzi (resta bianco), quindi si converte tutto una volta, a piena risoluzione,
+   * e si mostra solo quello.
+   */
+  previewOnly: boolean;
 }
 
 export async function analyzePhoto(file: File): Promise<PhotoInfo> {
@@ -36,7 +42,9 @@ export async function analyzePhoto(file: File): Promise<PhotoInfo> {
   const height = img.getHeight();
   const [rx] = img.getResolution();
   const bb = img.getBoundingBox();
-  const factor = Math.max(2, Math.ceil(Math.max(width, height) / PREVIEW_MAX));
+  const striped = !(img as unknown as { isTiled: boolean }).isTiled;
+  const previewOnly = count === 1 && striped && Math.max(width, height) <= PREVIEW_MAX;
+  const factor = previewOnly ? 1 : Math.max(2, Math.ceil(Math.max(width, height) / PREVIEW_MAX));
   return {
     width,
     height,
@@ -44,7 +52,8 @@ export async function analyzePhoto(file: File): Promise<PhotoInfo> {
     nativeRes: Math.abs(rx),
     extent: [bb[0], bb[1], bb[2], bb[3]],
     factor,
-    needsPreview: count === 1 && Math.max(width, height) > SMALL,
+    needsPreview: count === 1 && (Math.max(width, height) > SMALL || previewOnly),
+    previewOnly,
   };
 }
 
@@ -97,7 +106,7 @@ async function cachePut(key: string, blob: Blob): Promise<void> {
 }
 
 // v2: anteprima con il vuoto trasparente.
-const keyOf = (file: File) => `v2|${file.name}|${file.size}|${file.lastModified}`;
+const keyOf = (file: File) => `v3|${file.name}|${file.size}|${file.lastModified}`;
 
 let pool: Pool | null = null;
 
