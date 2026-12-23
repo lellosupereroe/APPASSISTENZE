@@ -1,4 +1,5 @@
 import { parseSize, sameName } from './geom';
+import { isRemoved } from './columns';
 import type { Group, Project, Vehicle } from './types';
 
 /** Un problema trovato su una vettura: il campo interessato (per evidenziarlo) e la spiegazione. */
@@ -73,12 +74,14 @@ export function checkVehicles(p: Project): Map<string, Issue[]> {
     }
   }
 
+  // Colonna eliminata dall'utente: non si segnala che è vuota.
+  const noDriver1 = isRemoved(p, 'vetture', 'driver1');
   for (const v of p.vehicles) {
     const retired = v.status === 'ritirato';
     if (v.num == null) add(v, 'num', 'warn', 'manca il numero di gara');
     else if ((byNum.get(v.num)?.length ?? 0) > 1) add(v, 'num', 'err', `numero ${v.num} usato da ${byNum.get(v.num)!.length} vetture`);
 
-    if (!v.driver1.trim()) add(v, 'driver1', 'warn', 'manca il primo conduttore');
+    if (!v.driver1.trim() && !noDriver1) add(v, 'driver1', 'warn', 'manca il primo conduttore');
     for (const field of ['driver1', 'driver2'] as const) {
       const key = personKey(v[field]);
       if (!key) continue;

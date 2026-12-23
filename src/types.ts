@@ -146,6 +146,22 @@ export interface Group {
   kind?: 'jolly';
   /** Colore del gruppo per le liste (assente = automatico). */
   color?: string;
+  /** Valori delle colonne aggiunte dall'utente (chiave = id della colonna). */
+  extra?: Record<string, string>;
+}
+
+export type TableId = 'vetture' | 'gruppi';
+
+/** Impostazione di una colonna di tabella; l'ordine nell'elenco è l'ordine delle colonne. */
+export interface ColumnSetting {
+  /** Chiave della colonna di sistema, oppure "x-…" per quelle aggiunte. */
+  id: string;
+  /** Nome scelto (per le colonne aggiunte o rinominate). */
+  label?: string;
+  /** false = non compare nelle liste esportate / stampate. */
+  print?: boolean;
+  /** Colonna di sistema eliminata (si può rimettere). */
+  removed?: boolean;
 }
 
 export type Priority = 'M' | 'S' | 'GM' | '';
@@ -170,6 +186,8 @@ export interface Vehicle {
   tel: string;
   note: string;
   status: VehicleStatus;
+  /** Valori delle colonne aggiunte dall'utente (chiave = id della colonna). */
+  extra?: Record<string, string>;
 }
 
 export interface Project {
@@ -185,6 +203,8 @@ export interface Project {
   notes?: Note[];
   /** Livelli; assenti = quelli predefiniti. */
   layers?: Layer[];
+  /** Colonne delle tabelle (ordine, stampa, aggiunte/eliminate); assenti = quelle predefinite. */
+  columns?: Partial<Record<TableId, ColumnSetting[]>>;
 }
 
 export type Selection = { kind: 'group'; code: string } | { kind: 'zone'; id: string } | { kind: 'note'; id: string } | null;

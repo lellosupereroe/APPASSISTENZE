@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { formatSize, groupCorners, parseSize, zoneAt } from './geom';
+import { resolveColumns } from './columns';
 import { groupNumbers, newId } from './store';
 import type { Group, Priority, Project, Vehicle, VehicleStatus } from './types';
 
@@ -11,7 +12,7 @@ const norm = (s: unknown) =>
     .trim()
     .toLowerCase();
 
-const COLUMNS: Record<keyof Omit<Vehicle, 'id'>, string[]> = {
+const COLUMNS: Record<keyof Omit<Vehicle, 'id' | 'extra'>, string[]> = {
   num: ['num', 'numero', 'n'],
   team: ['team assistenza', 'team'],
   noleggiatore: ['noleggiatore'],
@@ -68,6 +69,11 @@ export async function importExcel(file: File, current: Project): Promise<ImportR
     Object.entries(COLUMNS).map(([key, names]) => [key, header.findIndex((h) => names.includes(h))]),
   ) as Record<keyof typeof COLUMNS, number>;
   const get = (row: unknown[], key: keyof typeof COLUMNS) => (col[key] >= 0 ? row[col[key]] : null);
+  // Colonne aggiunte dall'utente nel progetto: si riconoscono dal nome.
+  const customCols = resolveColumns(current, 'vetture')
+    .filter((c) => c.custom)
+    .map((c) => ({ id: c.id, idx: header.indexOf(norm(c.label)) }))
+    .filter((c) => c.idx >= 0);
 
   const warnings: string[] = [];
   const vehicles: Vehicle[] = [];
@@ -103,6 +109,7 @@ export async function importExcel(file: File, current: Project): Promise<ImportR
         ? str(get(row, 'status'))
         : statusFromNote(note)) as VehicleStatus,
     };
+    if (customCols.length) v.extra = Object.fromEntries(customCols.map((c) => [c.id, str(row[c.idx])]));
     if (v.num === null && v.priority !== 'GM') warnings.push(`Senza numero di gara: ${v.driver1 || v.team || '(riga vuota)'}`);
 
     if (v.priority === 'GM' && v.groupCode) {
@@ -179,6 +186,8 @@ export async function importExcel(file: File, current: Project): Promise<ImportR
 }
 
 export function exportExcel(project: Project): void {
+  const vCustom = resolveColumns(project, 'vetture').filter((c) => c.custom);
+  const gCustom = resolveColumns(project, 'gruppi').filter((c) => c.custom);
   const vehicleRows = project.vehicles.map((v) => ({
     'Num.': v.num,
     'Team Assistenza': v.team,
@@ -196,6 +205,7 @@ export function exportExcel(project: Project): void {
     'Tel Referente': v.tel,
     NOTE: v.note,
     Stato: v.status,
+    ...Object.fromEntries(vCustom.map((c) => [c.label, v.extra?.[c.id] ?? ''])),
   }));
   const groupRows = project.groups.map((g) => ({
     GRP: g.displayCode,
@@ -211,6 +221,7 @@ export function exportExcel(project: Project): void {
     Y: g.pos ? Math.round(g.pos.y * 100) / 100 : null,
     Rotazione: g.pos ? Math.round(g.pos.rot * 10) / 10 : null,
     Note: g.note,
+    ...Object.fromEntries(gCustom.map((c) => [c.label, g.extra?.[c.id] ?? ''])),
   }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(vehicleRows), 'Assistenze');

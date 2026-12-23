@@ -94,5 +94,27 @@ export const Icon = {
     </>,
   ),
   moon: svg(<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" />),
+  printSm: svg(
+    <>
+      <path d="M7 9V4h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" />
+      <rect x="7" y="14" width="10" height="6" rx="1" />
+    </>,
+    14,
+  ),
+  noPrint: svg(
+    <>
+      <path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7z" opacity="0.45" />
+      <path d="M3 3l18 18" />
+    </>,
+    14,
+  ),
+  pencil: svg(<path d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4" />, 13),
+  columns: svg(
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16M15 4v16" />
+    </>,
+    16,
+  ),
   sparkle: svg(<path d="M12 3v4m0 10v4M3 12h4m10 0h4M6 6l2.5 2.5m7 7L18 18M6 18l2.5-2.5m7-7L18 6" />),
 };

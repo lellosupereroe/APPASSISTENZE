@@ -132,3 +132,10 @@ Nell'app installata (`desktop/`), *File → Condividi questo progetto…* / *Apr
 in una cartella sincronizzata (Google Drive, OneDrive, Dropbox, cartella di rete). Ogni 2,5 s l'app controlla il file;
 le modifiche si uniscono a tre vie elemento per elemento (`src/merge.ts`, `src/shared.ts`). Dettagli in `desktop/LEGGIMI.md`.
 
+## Colonne delle tabelle
+
+Ogni tabella (Vetture, Gruppi) ha colonne configurabili, salvate nel progetto (`project.columns`, `src/columns.ts`):
+trascinando l'intestazione si cambia l'ordine; la stampantina decide se la colonna esce nelle liste esportate;
+il pulsante a destra dell'intestazione apre il pannello per rinominare, eliminare (dati compresi) e aggiungere colonne.
+Le colonne *base* servono al programma e non si eliminano; quelle *automatiche* (GRP, Area, m², …) non si scrivono per sbaglio.
+

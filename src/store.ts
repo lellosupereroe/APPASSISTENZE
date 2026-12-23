@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { parseSize, rectCorners, sameName, zoneAt } from './geom';
-import type { Group, LabelMode, Layer, Note, NoteKind, Paper, Placement, Project, Selection, SheetPage, SheetSettings, Vehicle, Zone } from './types';
+import type { Group, LabelMode, Layer, Note, NoteKind, Paper, Placement, Project, Selection, SheetPage, SheetSettings, Vehicle, Zone, ColumnSetting, TableId } from './types';
+import { clearGroupColumn, clearVehicleColumn, columnSettings, isCustom } from './columns';
 import { layersOf, NEW_LAYER_RULES, pageLayerKey } from './layers';
 
 /** Mappa web di sfondo: nessuna, OpenStreetMap o foto satellitare. */
@@ -75,6 +76,10 @@ interface State {
   setActiveLayer: (id: string | null) => void;
   addLayer: (name: string) => string;
   updateLayer: (id: string, patch: Partial<Layer>) => void;
+  /** Colonne delle tabelle: ordine, nomi, stampa. */
+  setColumns: (t: TableId, cols: ColumnSetting[]) => void;
+  /** Elimina una colonna e i dati scritti dentro. */
+  removeColumn: (t: TableId, id: string) => void;
   /** Elimina un livello: i suoi disegni tornano nel livello del loro tipo. */
   deleteLayer: (id: string) => void;
   moveLayer: (id: string, dir: -1 | 1) => void;
@@ -152,6 +157,18 @@ export const useStore = create<State>()(
         }));
         return id;
       },
+      setColumns: (t, cols) => set((s) => mapProject(s, (p) => ({ columns: { ...p.columns, [t]: cols } }))),
+      removeColumn: (t, id) =>
+        set((s) =>
+          mapProject(s, (p) => {
+            const cols = columnSettings(p, t)
+              .filter((c) => !(isCustom(id) && c.id === id))
+              .map((c) => (c.id === id ? { ...c, removed: true } : c));
+            return t === 'vetture'
+              ? { columns: { ...p.columns, [t]: cols }, vehicles: p.vehicles.map((v) => clearVehicleColumn(v, id)) }
+              : { columns: { ...p.columns, [t]: cols }, groups: p.groups.map((g) => clearGroupColumn(g, id)) };
+          }),
+        ),
       updateLayer: (id, patch) => set((s) => mapProject(s, (p) => ({ layers: layersOf(p).map((l) => (l.id === id ? { ...l, ...patch } : l)) }))),
       deleteLayer: (id) =>
         set((s) => ({
@@ -341,6 +358,13 @@ function assignTeam(p: Project, id: string, rawTeam: string): Partial<Project> {
   if (v.priority === 'GM') {
     // I gommisti hanno ognuno la sua piazzola: il team ne cambia solo il nome.
     if (old) groups = groups.map((g) => (g.code === old.code ? { ...g, team, label: team || g.label } : g));
+    else if (team) {
+      // Gommista nuovo: gli si crea la sua piazzola.
+      const code = nextGroupCode(groups);
+      const size = parseSize(v.size) ?? [10, 8];
+      groups = [...groups, { code, displayCode: code, team, label: team, length: size[0], width: size[1], area: '', note: '' }];
+      groupCode = code;
+    }
   } else if (!team) {
     groupCode = '';
   } else {

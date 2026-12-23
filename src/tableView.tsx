@@ -1,4 +1,4 @@
-import { useMemo, useState, type FocusEvent, type ReactNode } from 'react';
+import { useMemo, useState, type FocusEvent, type ReactNode, type ThHTMLAttributes } from 'react';
 
 /** Colonna ordinabile e filtrabile. */
 export interface Col<T> {
@@ -17,6 +17,12 @@ export interface Col<T> {
   noExport?: boolean;
   /** Nome della colonna nei file esportati, se l'intestazione non è un testo. */
   exportLabel?: string;
+  /** Pulsanti accanto al nome (es. stampa sì/no). */
+  headExtra?: ReactNode;
+  /** Attributi dell'intestazione (es. trascinamento per spostare la colonna). */
+  thProps?: ThHTMLAttributes<HTMLTableCellElement>;
+  /** Classe delle celle di intestazione (es. colonna automatica). */
+  headClass?: string;
 }
 
 export type Sort = { key: string; dir: 1 | -1 } | null;
@@ -109,15 +115,20 @@ export function useTableView<T>(rows: T[], cols: Col<T>[], idOf: (r: T) => strin
     <>
       <tr>
         {cols.map((c) => (
-          <th key={c.key} className="sortable" title={c.title ?? 'Clic per ordinare (crescente, decrescente, originale)'} onClick={() => toggleSort(c.key)}>
-            {c.label}
-            <span className="sort-mark">{sort?.key === c.key ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}</span>
+          <th key={c.key} {...c.thProps} className={`sortable ${c.headClass ?? ''} ${c.thProps?.className ?? ''}`} title={c.title ?? 'Clic per ordinare (crescente, decrescente, originale)'} onClick={() => toggleSort(c.key)}>
+            <span className="th-in">
+              <span className="th-label">
+                {c.label}
+                <span className="sort-mark">{sort?.key === c.key ? (sort.dir === 1 ? ' ▲' : ' ▼') : ''}</span>
+              </span>
+              {c.headExtra}
+            </span>
           </th>
         ))}
       </tr>
       <tr className="filters">
         {cols.map((c) => (
-          <th key={c.key}>
+          <th key={c.key} className={c.headClass}>
             {c.noFilter ? null : c.options ? (
               <select value={filters[c.key] ?? ''} onChange={(e) => setFilters({ ...filters, [c.key]: e.target.value })} className={filters[c.key] ? 'on' : ''}>
                 <option value="">tutti</option>

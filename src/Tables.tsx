@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
 import { useStore, groupNumbers, newId, nextGroupCode } from './store';
 import { placeGroup, showOnMap, zoomToGroup } from './actions';
 import { findProblems, formatM, polygonArea, sameName } from './geom';
@@ -7,7 +7,8 @@ import { useTableView, matchText, type Col } from './tableView';
 import { groupColor, darker, PALETTE } from './groupColors';
 import { exportListExcel, printList, type ListData } from './listExport';
 import { Icon } from './icons';
-import type { Group, Vehicle, VehicleStatus } from './types';
+import type { ColumnSetting, Group, TableId, Vehicle, VehicleStatus } from './types';
+import { columnSettings, filledCount, newColumnId, removedColumns, resolveColumns, type ResolvedColumn } from './columns';
 
 type Tab = 'gruppi' | 'vetture' | 'zone';
 
@@ -71,9 +72,85 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
   );
   const areaTest = (area: string, f: string) => (f === '=' ? !area.trim() : sameName(area, f));
 
+  const vColumns = useMemo(() => resolveColumns(project, 'vetture'), [project.columns]);
+  const gColumns = useMemo(() => resolveColumns(project, 'gruppi'), [project.columns]);
+  const [colsOpen, setColsOpen] = useState(false);
+  const [dragCol, setDragCol] = useState<string | null>(null);
+
+  /** Intestazione configurabile: stampantina (esce nella lista sì/no) e trascinamento per cambiare ordine. */
+  const headOf = (t: TableId, c: ResolvedColumn) => ({
+    headClass: `${c.def?.auto ? 'col-auto' : ''} ${dragCol === c.id ? 'col-drag' : ''}`,
+    noExport: !c.print,
+    title: `${c.def?.hint ? `${c.label}: ${c.def.hint}.\n` : ''}Clic per ordinare · trascina per spostare la colonna`,
+    headExtra: (
+      <button
+        className={`print-toggle ${c.print ? 'on' : ''}`}
+        title={c.print ? 'Esce nelle liste stampate/esportate: clic per toglierla' : 'Non esce nelle liste stampate/esportate: clic per metterla'}
+        onClick={(e) => {
+          e.stopPropagation();
+          const p = useStore.getState().project;
+          st.setColumns(t, columnSettings(p, t).map((x) => (x.id === c.id ? { ...x, print: !c.print } : x)));
+        }}
+      >
+        {c.print ? Icon.printSm : Icon.noPrint}
+      </button>
+    ),
+    thProps: {
+      draggable: true,
+      onDragStart: (e: DragEvent) => {
+        e.dataTransfer.setData('text/x-aa-col', `${t}|${c.id}`);
+        e.dataTransfer.effectAllowed = 'move';
+        setDragCol(c.id);
+      },
+      onDragEnd: () => setDragCol(null),
+      onDragOver: (e: DragEvent) => {
+        if (e.dataTransfer.types.includes('text/x-aa-col')) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+        }
+      },
+      onDrop: (e: DragEvent) => {
+        const [tt, id] = e.dataTransfer.getData('text/x-aa-col').split('|');
+        setDragCol(null);
+        if (tt !== t || !id || id === c.id) return;
+        e.preventDefault();
+        // Va al posto della colonna su cui la si lascia (prima se arriva da destra, dopo se da sinistra).
+        st.setColumns(t, moveColumn(columnSettings(useStore.getState().project, t), id, c.id));
+      },
+    },
+  });
+
   const vehicleCols = useMemo<Col<Vehicle>[]>(() => {
     const groupOf = (v: Vehicle) => project.groups.find((g) => g.code === v.groupCode);
-    const text = (key: keyof Vehicle, label: string): Col<Vehicle> => ({ key, label, value: (v) => v[key] as string });
+    const byId: Record<string, Omit<Col<Vehicle>, 'key' | 'label'>> = {
+      num: { value: (v) => v.num },
+      team: { value: (v) => v.team },
+      priority: {
+        value: (v) => v.priority,
+        options: [
+          { value: 'M', label: 'M' },
+          { value: 'S', label: 'S' },
+          { value: 'GM', label: 'GM' },
+          { value: '=', label: '(vuota)' },
+        ],
+        test: (v, f) => (f === '=' ? !v.priority : v.priority === f),
+      },
+      car: { value: (v) => `${v.make} ${v.model}`.trim() },
+      group: {
+        value: (v) => groupOf(v)?.displayCode ?? v.groupCode,
+        test: (v, f) => matchText(`${groupOf(v)?.displayCode ?? v.groupCode} ${groupOf(v)?.label ?? groupOf(v)?.team ?? ''}`.trim(), f),
+      },
+      area: { value: (v) => v.area, options: areaOptions, test: (v, f) => areaTest(v.area, f) },
+      status: {
+        value: (v) => v.status,
+        options: [
+          { value: 'attivo', label: 'attivo' },
+          { value: 'da verificare', label: 'da verificare' },
+          { value: 'ritirato', label: 'ritirato' },
+        ],
+        test: (v, f) => v.status === f,
+      },
+    };
     return [
       {
         key: 'check',
@@ -94,61 +171,29 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
           return f === 'none' ? !l : f === 'err' ? !!l?.some((i) => i.level === 'err') : !!l;
         },
       },
-      { key: 'num', label: 'Num.', value: (v) => v.num },
-      text('team', 'Assistenza'),
-      {
-        key: 'priority',
-        label: 'Prio',
-        value: (v) => v.priority,
-        options: [
-          { value: 'M', label: 'M' },
-          { value: 'S', label: 'S' },
-          { value: 'GM', label: 'GM' },
-          { value: '=', label: '(vuota)' },
-        ],
-        test: (v, f) => (f === '=' ? !v.priority : v.priority === f),
-      },
-      text('driver1', 'Conduttore 1'),
-      text('driver2', 'Conduttore 2'),
-      { key: 'car', label: 'Vettura', value: (v) => `${v.make} ${v.model}`.trim() },
-      text('size', 'Misura rich.'),
-      ...(full ? [text('noleggiatore', 'Noleggiatore'), text('scuderia', 'Scuderia'), text('referente', 'Referente'), text('tel', 'Tel. referente')] : []),
-      {
-        key: 'group',
-        label: 'GRP',
-        value: (v) => groupOf(v)?.displayCode ?? v.groupCode,
-        test: (v, f) => matchText(`${groupOf(v)?.displayCode ?? v.groupCode} ${groupOf(v)?.label ?? groupOf(v)?.team ?? ''}`.trim(), f),
-      },
-      { key: 'area', label: 'Area', value: (v) => v.area, options: areaOptions, test: (v, f) => areaTest(v.area, f) },
-      {
-        key: 'status',
-        label: 'Stato',
-        value: (v) => v.status,
-        options: [
-          { value: 'attivo', label: 'attivo' },
-          { value: 'da verificare', label: 'da verificare' },
-          { value: 'ritirato', label: 'ritirato' },
-        ],
-        test: (v, f) => v.status === f,
-      },
-      // Le note restano nell'app ma non nelle liste esportate (righe più basse, meno pagine).
-      { ...text('note', 'Note'), noExport: true },
-      { key: 'actions', label: '', value: () => null, noFilter: true, noExport: true },
+      ...vColumns.map(
+        (c): Col<Vehicle> => ({
+          key: c.id,
+          label: c.label,
+          ...(byId[c.id] ?? { value: c.custom ? (v: Vehicle) => v.extra?.[c.id] ?? '' : (v: Vehicle) => v[c.id as keyof Vehicle] as string }),
+          ...headOf('vetture', c),
+        }),
+      ),
+      { key: 'actions', label: <ColumnsButton open={colsOpen} onClick={() => setColsOpen(!colsOpen)} />, value: () => null, noFilter: true, noExport: true, title: 'Colonne: aggiungi, elimina, rinomina' },
     ];
-  }, [issues, full, project.groups, areaOptions]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [issues, vColumns, project.groups, areaOptions, dragCol, colsOpen]);
 
   const groupCols = useMemo<Col<Group>[]>(() => {
     const nums = (g: Group) => groupNumbers(g, project.vehicles);
-    return [
-      { key: 'code', label: 'GRP', value: (g) => g.displayCode },
-      { key: 'team', label: 'Assistenza', value: (g) => (g.kind === 'jolly' ? 'jolly' : (g.label ?? g.team)) },
-      { key: 'length', label: 'Lungh.', value: (g) => g.length },
-      { key: 'width', label: 'Prof.', value: (g) => g.width },
-      { key: 'm2', label: 'm²', value: (g) => g.length * g.width },
-      { key: 'area', label: 'Area', value: (g) => g.area, options: areaOptions, test: (g, f) => areaTest(g.area, f) },
-      {
-        key: 'nums',
-        label: 'Numeri',
+    const byId: Record<string, Omit<Col<Group>, 'key' | 'label'>> = {
+      code: { value: (g) => g.displayCode },
+      team: { value: (g) => (g.kind === 'jolly' ? 'jolly' : (g.label ?? g.team)) },
+      length: { value: (g) => g.length },
+      width: { value: (g) => g.width },
+      m2: { value: (g) => g.length * g.width },
+      area: { value: (g) => g.area, options: areaOptions, test: (g, f) => areaTest(g.area, f) },
+      nums: {
         // Ordina per il numero più basso del gruppo.
         value: (g) => {
           const n = nums(g).map((x) => parseInt(x, 10)).filter(Number.isFinite);
@@ -157,38 +202,45 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
         test: (g, f) => nums(g).some((n) => matchText(n, f)) || matchText(nums(g).join(' '), f),
         text: (g) => nums(g).join(' '),
       },
-      {
-        key: 'warn',
-        label: 'Avvisi',
+      warn: {
         value: (g) => groupWarnings.get(g.code),
         options: [
           { value: '!', label: 'con avvisi' },
           { value: '=', label: 'senza avvisi' },
         ],
       },
-      {
-        key: 'placed',
-        label: '',
+      note: { value: (g) => g.note },
+      placed: {
         value: (g) => (g.pos ? 'posizionato' : 'da posizionare'),
         options: [
           { value: 'da posizionare', label: 'da posizionare' },
           { value: '=posizionato', label: 'posizionati' },
         ],
-        title: 'Clic per ordinare per posizionato / da posizionare',
-        exportLabel: 'Posizione',
       },
+    };
+    return [
+      ...gColumns.map(
+        (c): Col<Group> => ({
+          key: c.id,
+          label: c.label,
+          ...(byId[c.id] ?? { value: (g: Group) => g.extra?.[c.id] ?? '' }),
+          ...headOf('gruppi', c),
+        }),
+      ),
+      { key: 'actions', label: <ColumnsButton open={colsOpen} onClick={() => setColsOpen(!colsOpen)} />, value: () => null, noFilter: true, noExport: true, title: 'Colonne: aggiungi, elimina, rinomina' },
     ];
-  }, [project.vehicles, areaOptions, groupWarnings]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.vehicles, gColumns, areaOptions, groupWarnings, dragCol, colsOpen]);
 
   const vehicleRows = useMemo(
-    () => project.vehicles.filter((v) => matches(filter, v.num, v.team, v.driver1, v.driver2, v.groupCode, v.area, v.note, v.scuderia, v.noleggiatore)),
+    () => project.vehicles.filter((v) => matches(filter, v.num, v.team, v.driver1, v.driver2, v.groupCode, v.area, v.note, v.scuderia, v.noleggiatore, ...Object.values(v.extra ?? {}))),
     [project.vehicles, filter],
   );
   const groupRows = useMemo(
     () =>
       project.groups
         .filter((g) => !onlyTodo || !g.pos)
-        .filter((g) => matches(filter, g.displayCode, g.team, g.area, g.label, groupNumbers(g, project.vehicles).join(' '))),
+        .filter((g) => matches(filter, g.displayCode, g.team, g.area, g.label, g.note, groupNumbers(g, project.vehicles).join(' '), ...Object.values(g.extra ?? {}))),
     [project.groups, project.vehicles, filter, onlyTodo],
   );
   const vView = useTableView(vehicleRows, vehicleCols, vehicleId, vehicleNum);
@@ -343,79 +395,31 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
           <option key={t} value={t} />
         ))}
       </datalist>
+      {colsOpen && tab !== 'zone' && <ColumnsPanel table={tab} onClose={() => setColsOpen(false)} />}
       <div className="table-wrap">
         {tab === 'gruppi' && (
           <table>
             <thead>{gView.head}</thead>
             <tbody {...gView.bodyProps}>
               {gView.rows.map((g) => {
-                  const isSel = selection?.kind === 'group' && selection.code === g.code;
-                  return (
-                    <tr
-                      key={g.code}
-                      data-id={g.code}
-                      className={`${isSel ? 'selected' : ''} ${colors && colorOfGroup(g) ? 'tinted' : ''}`}
-                      style={rowColor(colorOfGroup(g))}
-                      onClick={() => st.select({ kind: 'group', code: g.code })}
-                    >
-                      <td>
-                        <span className="code-cell">
-                        {colors && g.kind !== 'jolly' && (
-                          <label className="dot-pick" title="Cambia il colore del gruppo (Alt+clic: torna automatico)" onClick={(e) => e.altKey && (e.preventDefault(), st.updateGroup(g.code, { color: undefined }))}>
-                            <input type="color" value={colorOfGroup(g) ?? '#ffffff'} onChange={(e) => st.updateGroup(g.code, { color: e.target.value })} />
-                          </label>
-                        )}
-                        <input className="w-code" value={g.displayCode} onChange={(e) => st.updateGroup(g.code, { displayCode: e.target.value })} />
-                        </span>
-                      </td>
-                      <td>
-                        {g.kind === 'jolly' ? (
-                          <span className="jolly-tag">jolly – riserva</span>
-                        ) : (
-                          g.label ? (
-                            <input value={g.label} onChange={(e) => st.updateGroup(g.code, { label: e.target.value })} />
-                          ) : (
-                            <select value={g.team} onClick={(e) => e.stopPropagation()} onChange={(e) => st.setGroupTeam(g.code, e.target.value)}>
-                              <option value="">— scegli —</option>
-                              {g.team && !teamNames.some((t) => sameName(t, g.team)) && <option value={g.team}>{g.team} (nessuna vettura)</option>}
-                              {teamNames.map((t) => {
-                                const other = project.groups.find((x) => x.code !== g.code && x.kind !== 'jolly' && sameName(x.team, t));
-                                return (
-                                  <option key={t} value={t}>
-                                    {t}
-                                    {other ? ` (ora nel gruppo ${other.displayCode})` : ''}
-                                  </option>
-                                );
-                              })}
-                            </select>
-                          )
-                        )}
-                      </td>
-                      <td>
-                        <input className="w-num" type="number" step="0.5" value={g.length} onChange={(e) => num(e.target.value) > 0 && st.updateGroup(g.code, { length: num(e.target.value) })} />
-                      </td>
-                      <td>
-                        <input className="w-num" type="number" step="0.5" value={g.width} onChange={(e) => num(e.target.value) > 0 && st.updateGroup(g.code, { width: num(e.target.value) })} />
-                      </td>
-                      <td className="right">{formatM(g.length * g.width)}</td>
-                      <td>
-                        <AreaSelect value={g.area} options={areaNames} onChange={(area) => st.updateGroup(g.code, { area })} />
-                      </td>
-                      <td>{groupNumbers(g, project.vehicles).join(' ')}</td>
-                      <td className="warn">{groupWarnings.get(g.code)}</td>
-                      <td className="actions">
-                        {g.pos ? (
-                          <button onClick={(e) => (e.stopPropagation(), zoomToGroup(g))}>Vai</button>
-                        ) : (
-                          <button className="primary" onClick={(e) => (e.stopPropagation(), placeGroup(g))}>
-                            Posiziona
-                          </button>
-                        )}
-                        <DeleteGroup code={g.code} label={g.displayCode || g.code} pos={!!g.pos} vehicles={project.vehicles.filter((v) => v.groupCode === g.code).length} />
-                      </td>
-                    </tr>
-                  );
-                })}
+                const isSel = selection?.kind === 'group' && selection.code === g.code;
+                return (
+                  <tr
+                    key={g.code}
+                    data-id={g.code}
+                    className={`${isSel ? 'selected' : ''} ${colors && colorOfGroup(g) ? 'tinted' : ''}`}
+                    style={rowColor(colorOfGroup(g))}
+                    onClick={() => st.select({ kind: 'group', code: g.code })}
+                  >
+                    {gColumns.map((c) => (
+                      <GroupCell key={c.id} col={c} g={g} colors={colors} color={colorOfGroup(g)} teamNames={teamNames} areaNames={areaNames} warning={groupWarnings.get(g.code)} />
+                    ))}
+                    <td className="actions">
+                      <DeleteGroup code={g.code} label={g.displayCode || g.code} pos={!!g.pos} vehicles={project.vehicles.filter((v) => v.groupCode === g.code).length} />
+                    </td>
+                  </tr>
+                );
+              })}
               <tr className="add-row">
                 <td colSpan={groupCols.length}>
                   <button onClick={() => addGroup(false)}>{Icon.plus} Aggiungi gruppo</button>
@@ -433,7 +437,7 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
             <thead>{vView.head}</thead>
             <tbody {...vView.bodyProps}>
               {vView.rows.map((v) => (
-                <VehicleRow key={v.id} v={v} groups={project.groups} areaNames={areaNames} full={full} issues={issues.get(v.id)} style={rowColor(colorOfVehicle(v))} />
+                <VehicleRow key={v.id} v={v} cols={vColumns} groups={project.groups} areaNames={areaNames} issues={issues.get(v.id)} style={rowColor(colorOfVehicle(v))} />
               ))}
               {vView.rows.length === 0 && (
                 <tr>
@@ -562,23 +566,7 @@ const vehicleNum = (v: Vehicle) => v.num;
 const groupId = (g: Group) => g.code;
 const groupCodeOf = (g: Group) => g.displayCode;
 
-function AreaSelect({ value, options, onChange }: { value: string; options: string[]; onChange: (v: string) => void }) {
-  // Un nome che non è una zona disegnata (es. dall'Excel dell'anno scorso) resta visibile ma segnalato.
-  const old = value && !options.some((o) => sameName(o, value)) ? value : null;
-  return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} className={old ? 'old-area' : ''}>
-      <option value="">—</option>
-      {old && <option value={old}>{old} (non disegnata)</option>}
-      {options.map((o) => (
-        <option key={o} value={o}>
-          {o}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-function VehicleRow({ v, groups, areaNames, full, issues, style }: { v: Vehicle; groups: Group[]; areaNames: string[]; full: boolean; issues?: Issue[]; style?: CSSProperties }) {
+function VehicleRow({ v, cols, groups, areaNames, issues, style }: { v: Vehicle; cols: ResolvedColumn[]; groups: Group[]; areaNames: string[]; issues?: Issue[]; style?: CSSProperties }) {
   const st = useStore.getState();
   const up = (patch: Partial<Vehicle>) => st.updateVehicle(v.id, patch);
   // Cella evidenziata (rosso errore, giallo avviso) con la spiegazione al passaggio del mouse.
@@ -588,85 +576,124 @@ function VehicleRow({ v, groups, areaNames, full, issues, style }: { v: Vehicle;
     return { className: l.some((i) => i.level === 'err') ? 'cell-err' : 'cell-warn', title: l.map((i) => i.msg).join('\n') };
   };
   const hasErr = issues?.some((i) => i.level === 'err');
+  const group = groups.find((g) => g.code === v.groupCode);
+  const render = (c: ResolvedColumn) => {
+    if (c.custom)
+      return (
+        <td key={c.id}>
+          <input value={v.extra?.[c.id] ?? ''} onChange={(e) => up({ extra: { ...v.extra, [c.id]: e.target.value } })} />
+        </td>
+      );
+    switch (c.id) {
+      case 'num':
+        return (
+          <td key={c.id} {...cell('num')}>
+            <input className="w-num" type="number" value={v.num ?? ''} onChange={(e) => up({ num: e.target.value === '' ? null : parseInt(e.target.value, 10) })} />
+          </td>
+        );
+      case 'team':
+        return (
+          <td key={c.id} {...cell('team')}>
+            {/* Il gruppo si assegna quando si esce dalla casella (o con Invio), non a ogni lettera. */}
+            <input
+              key={v.team}
+              defaultValue={v.team}
+              list="team-list"
+              placeholder="chi fa assistenza"
+              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+              onBlur={(e) => e.target.value !== v.team && st.setVehicleTeam(v.id, e.target.value)}
+            />
+          </td>
+        );
+      case 'priority':
+        return (
+          <td key={c.id}>
+            <select className="w-prio" value={v.priority} onChange={(e) => up({ priority: e.target.value as Vehicle['priority'] })}>
+              <option value="">–</option>
+              <option value="M">M</option>
+              <option value="S">S</option>
+              <option value="GM">GM</option>
+            </select>
+          </td>
+        );
+      case 'car':
+        return (
+          <td key={c.id}>
+            <input value={`${v.make}${v.make && v.model ? ' ' : ''}${v.model}`} onChange={(e) => up({ make: e.target.value, model: '' })} />
+          </td>
+        );
+      case 'size':
+        return (
+          <td key={c.id} {...cell('size')}>
+            <input className="w-size" value={v.size} onChange={(e) => up({ size: e.target.value })} />
+          </td>
+        );
+      case 'group':
+        return (
+          <td key={c.id} {...cell('groupCode')} className={`auto ${cell('groupCode').className ?? ''}`}>
+            <Locked
+              text={group ? group.displayCode : v.groupCode || '—'}
+              hint="Il gruppo si assegna da solo dall'Assistenza. Cambialo a mano solo per gommisti o jolly."
+              edit={(done) => (
+                <select
+                  autoFocus
+                  value={v.groupCode}
+                  onBlur={done}
+                  onChange={(e) => {
+                    up({ groupCode: e.target.value, area: groups.find((g) => g.code === e.target.value)?.area ?? v.area });
+                    done();
+                  }}
+                >
+                  <option value="">—</option>
+                  {groups.map((g) => (
+                    <option key={g.code} value={g.code}>
+                      {g.displayCode}
+                      {g.kind === 'jolly' ? ' jolly' : g.label ? ` ${g.label}` : g.team ? ` ${g.team}` : ''}
+                    </option>
+                  ))}
+                </select>
+              )}
+            />
+          </td>
+        );
+      case 'area':
+        return (
+          <td key={c.id} {...cell('area')} className={`auto ${cell('area').className ?? ''}`}>
+            <AreaText value={v.area} options={areaNames} />
+          </td>
+        );
+      case 'status':
+        return (
+          <td key={c.id}>
+            <select value={v.status} onChange={(e) => up({ status: e.target.value as VehicleStatus })}>
+              <option value="attivo">attivo</option>
+              <option value="da verificare">da verificare</option>
+              <option value="ritirato">ritirato</option>
+            </select>
+          </td>
+        );
+      case 'note':
+        return (
+          <td key={c.id}>
+            <input className="w-note" value={v.note} onChange={(e) => up({ note: e.target.value })} title={v.note} />
+          </td>
+        );
+      default: {
+        const k = c.id as 'driver1' | 'driver2' | 'noleggiatore' | 'scuderia' | 'referente' | 'tel';
+        return (
+          <td key={c.id} {...cell(k)}>
+            <input value={v[k] ?? ''} onChange={(e) => up({ [k]: e.target.value })} />
+          </td>
+        );
+      }
+    }
+  };
   return (
     <tr data-id={v.id} style={style} className={`${v.status === 'ritirato' ? 'ritirato' : v.status === 'da verificare' ? 'verificare' : ''} ${style ? 'tinted' : ''}`}>
       <td className="check-cell" title={issues?.map((i) => `• ${i.msg}`).join('\n')}>
         {issues ? <span className={hasErr ? 'mark-err' : 'mark-warn'}>{hasErr ? '!' : '?'}</span> : null}
       </td>
-      <td {...cell('num')}>
-        <input className="w-num" type="number" value={v.num ?? ''} onChange={(e) => up({ num: e.target.value === '' ? null : parseInt(e.target.value, 10) })} />
-      </td>
-      <td {...cell('team')}>
-        {/* Il gruppo si assegna quando si esce dalla casella (o con Invio), non a ogni lettera. */}
-        <input
-          key={v.team}
-          defaultValue={v.team}
-          list="team-list"
-          placeholder="chi fa assistenza"
-          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-          onBlur={(e) => e.target.value !== v.team && st.setVehicleTeam(v.id, e.target.value)}
-        />
-      </td>
-      <td>
-        <select className="w-prio" value={v.priority} onChange={(e) => up({ priority: e.target.value as Vehicle['priority'] })}>
-          <option value="">–</option>
-          <option value="M">M</option>
-          <option value="S">S</option>
-          <option value="GM">GM</option>
-        </select>
-      </td>
-      <td {...cell('driver1')}>
-        <input value={v.driver1} onChange={(e) => up({ driver1: e.target.value })} />
-      </td>
-      <td {...cell('driver2')}>
-        <input value={v.driver2} onChange={(e) => up({ driver2: e.target.value })} />
-      </td>
-      <td className="nowrap">
-        {v.make} {v.model}
-      </td>
-      <td {...cell('size')}>
-        <input className="w-size" value={v.size} onChange={(e) => up({ size: e.target.value })} />
-      </td>
-      {full && (
-        <>
-          <td {...cell('noleggiatore')}>
-            <input value={v.noleggiatore} onChange={(e) => up({ noleggiatore: e.target.value })} />
-          </td>
-          <td {...cell('scuderia')}>
-            <input value={v.scuderia} onChange={(e) => up({ scuderia: e.target.value })} />
-          </td>
-          <td {...cell('referente')}>
-            <input value={v.referente} onChange={(e) => up({ referente: e.target.value })} />
-          </td>
-          <td {...cell('tel')}>
-            <input value={v.tel} onChange={(e) => up({ tel: e.target.value })} />
-          </td>
-        </>
-      )}
-      <td {...cell('groupCode')}>
-        <select value={v.groupCode} onChange={(e) => up({ groupCode: e.target.value })}>
-          <option value="">—</option>
-          {groups.map((g) => (
-            <option key={g.code} value={g.code}>
-              {g.displayCode}
-              {g.label ? ` ${g.label}` : g.team ? ` ${g.team}` : ''}
-            </option>
-          ))}
-        </select>
-      </td>
-      <td {...cell('area')}>
-        <AreaSelect value={v.area} options={areaNames} onChange={(area) => up({ area })} />
-      </td>
-      <td>
-        <select value={v.status} onChange={(e) => up({ status: e.target.value as VehicleStatus })}>
-          <option value="attivo">attivo</option>
-          <option value="da verificare">da verificare</option>
-          <option value="ritirato">ritirato</option>
-        </select>
-      </td>
-      <td>
-        <input className="w-note" value={v.note} onChange={(e) => up({ note: e.target.value })} title={v.note} />
-      </td>
+      {cols.map(render)}
       <td className="actions">
         <button
           className="danger icon-btn"
@@ -677,6 +704,290 @@ function VehicleRow({ v, groups, areaNames, full, issues, style }: { v: Vehicle;
         </button>
       </td>
     </tr>
+  );
+}
+
+/** Cella compilata dal programma: si legge; per cambiarla a mano serve un clic sulla matita. */
+function Locked({ text, hint, edit }: { text: ReactNode; hint: string; edit: (done: () => void) => ReactNode }) {
+  const [editing, setEditing] = useState(false);
+  if (editing) return <>{edit(() => setEditing(false))}</>;
+  return (
+    <span className="locked" title={hint}>
+      <span className="locked-text">{text}</span>
+      <button
+        className="locked-edit"
+        title="Cambia a mano"
+        onClick={(e) => {
+          e.stopPropagation();
+          setEditing(true);
+        }}
+      >
+        {Icon.pencil}
+      </button>
+    </span>
+  );
+}
+
+/** Area (automatica): solo testo; un nome che non è una zona disegnata resta visibile ma segnalato. */
+function AreaText({ value, options }: { value: string; options: string[] }) {
+  if (!value) return <span className="muted">—</span>;
+  const old = !options.some((o) => sameName(o, value));
+  return (
+    <span className={old ? 'old-area' : ''} title={old ? 'Zona non disegnata sulla mappa (nome vecchio o dall’Excel): posiziona il gruppo in una zona.' : 'Automatica: viene dalla posizione del gruppo sulla mappa'}>
+      {value}
+      {old ? ' ⚠' : ''}
+    </span>
+  );
+}
+
+function GroupCell({
+  col: c,
+  g,
+  colors,
+  color,
+  teamNames,
+  areaNames,
+  warning,
+}: {
+  col: ResolvedColumn;
+  g: Group;
+  colors: boolean;
+  color: string | null;
+  teamNames: string[];
+  areaNames: string[];
+  warning?: string;
+}) {
+  const st = useStore.getState();
+  const project = useStore((s) => s.project);
+  if (c.custom)
+    return (
+      <td>
+        <input value={g.extra?.[c.id] ?? ''} onClick={(e) => e.stopPropagation()} onChange={(e) => st.updateGroup(g.code, { extra: { ...g.extra, [c.id]: e.target.value } })} />
+      </td>
+    );
+  switch (c.id) {
+    case 'code':
+      return (
+        <td className="auto">
+          <span className="code-cell">
+            {colors && g.kind !== 'jolly' && (
+              <label className="dot-pick" title="Cambia il colore del gruppo (Alt+clic: torna automatico)" onClick={(e) => e.altKey && (e.preventDefault(), st.updateGroup(g.code, { color: undefined }))}>
+                <input type="color" value={color ?? '#ffffff'} onChange={(e) => st.updateGroup(g.code, { color: e.target.value })} />
+              </label>
+            )}
+            <Locked
+              text={g.displayCode}
+              hint="Codice automatico (progressivo). Cambialo a mano solo se serve un nome diverso in tavola (es. “G”)."
+              edit={(done) => (
+                <input
+                  className="w-code"
+                  autoFocus
+                  defaultValue={g.displayCode}
+                  onClick={(e) => e.stopPropagation()}
+                  onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                  onBlur={(e) => {
+                    if (e.target.value.trim()) st.updateGroup(g.code, { displayCode: e.target.value.trim() });
+                    done();
+                  }}
+                />
+              )}
+            />
+          </span>
+        </td>
+      );
+    case 'team':
+      return (
+        <td>
+          {g.kind === 'jolly' ? (
+            <span className="jolly-tag">jolly – riserva</span>
+          ) : g.label ? (
+            <input value={g.label} onClick={(e) => e.stopPropagation()} onChange={(e) => st.updateGroup(g.code, { label: e.target.value })} />
+          ) : (
+            <select value={g.team} onClick={(e) => e.stopPropagation()} onChange={(e) => st.setGroupTeam(g.code, e.target.value)}>
+              <option value="">— scegli —</option>
+              {g.team && !teamNames.some((t) => sameName(t, g.team)) && <option value={g.team}>{g.team} (nessuna vettura)</option>}
+              {teamNames.map((t) => {
+                const other = project.groups.find((x) => x.code !== g.code && x.kind !== 'jolly' && sameName(x.team, t));
+                return (
+                  <option key={t} value={t}>
+                    {t}
+                    {other ? ` (ora nel gruppo ${other.displayCode})` : ''}
+                  </option>
+                );
+              })}
+            </select>
+          )}
+        </td>
+      );
+    case 'length':
+    case 'width':
+      return (
+        <td>
+          <input className="w-num" type="number" step="0.5" value={g[c.id]} onClick={(e) => e.stopPropagation()} onChange={(e) => num(e.target.value) > 0 && st.updateGroup(g.code, { [c.id]: num(e.target.value) })} />
+        </td>
+      );
+    case 'm2':
+      return <td className="right auto">{formatM(g.length * g.width)}</td>;
+    case 'area':
+      return (
+        <td className="auto">
+          <AreaText value={g.area} options={areaNames} />
+        </td>
+      );
+    case 'nums':
+      return <td className="auto">{groupNumbers(g, project.vehicles).join(' ')}</td>;
+    case 'warn':
+      return <td className="warn auto">{warning}</td>;
+    case 'note':
+      return (
+        <td>
+          <input className="w-note" value={g.note} title={g.note} onClick={(e) => e.stopPropagation()} onChange={(e) => st.updateGroup(g.code, { note: e.target.value })} />
+        </td>
+      );
+    case 'placed':
+      return (
+        <td className="actions auto">
+          {g.pos ? (
+            <button onClick={(e) => (e.stopPropagation(), zoomToGroup(g))}>Vai</button>
+          ) : (
+            <button className="primary" onClick={(e) => (e.stopPropagation(), placeGroup(g))}>
+              Posiziona
+            </button>
+          )}
+        </td>
+      );
+    default:
+      return <td />;
+  }
+}
+
+/** Sposta la colonna `id` al posto di `target`. */
+function moveColumn(list: ColumnSetting[], id: string, target: string): ColumnSetting[] {
+  const from = list.findIndex((c) => c.id === id);
+  const to = list.findIndex((c) => c.id === target);
+  if (from < 0 || to < 0) return list;
+  const out = [...list];
+  const [item] = out.splice(from, 1);
+  out.splice(to, 0, item);
+  return out;
+}
+
+function ColumnsButton({ open, onClick }: { open: boolean; onClick: () => void }) {
+  return (
+    <button
+      className={`cols-btn ${open ? 'on' : ''}`}
+      title="Colonne: aggiungi, elimina, rinomina, sposta"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+    >
+      {Icon.columns}
+    </button>
+  );
+}
+
+/** Pannello delle colonne: ordine, nome, stampa, elimina, aggiungi. */
+function ColumnsPanel({ table, onClose }: { table: TableId; onClose: () => void }) {
+  const project = useStore((s) => s.project);
+  const st = useStore.getState();
+  const [name, setName] = useState('');
+  const [drag, setDrag] = useState<string | null>(null);
+  const list = resolveColumns(project, table);
+  const removed = removedColumns(project, table);
+  const save = (f: (l: ColumnSetting[]) => ColumnSetting[]) => st.setColumns(table, f(columnSettings(useStore.getState().project, table)));
+  const patch = (id: string, p: Partial<ColumnSetting>) => save((l) => l.map((c) => (c.id === id ? { ...c, ...p } : c)));
+  const move = (id: string, d: -1 | 1) =>
+    save((l) => {
+      const shown = l.filter((c) => !c.removed);
+      const i = shown.findIndex((c) => c.id === id);
+      const j = i + d;
+      if (i < 0 || j < 0 || j >= shown.length) return l;
+      return moveColumn(l, id, shown[j].id);
+    });
+  const add = () => {
+    const label = name.trim();
+    if (!label) return;
+    save((l) => [...l, { id: newColumnId(), label }]);
+    setName('');
+  };
+  const remove = (c: ResolvedColumn) => {
+    const n = filledCount(project, table, c.id);
+    const what = table === 'vetture' ? 'vetture' : 'gruppi';
+    if (window.confirm(`Eliminare la colonna “${c.label}”?${n ? `\n\nSi cancella anche quello che c'è scritto dentro (${n} ${what}).` : ''}${c.custom ? '' : '\nLa colonna si potrà rimettere, ma vuota.'}`))
+      st.removeColumn(table, c.id);
+  };
+  return (
+    <div className="cols-panel" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div className="cols-head">
+        <b>Colonne – {table === 'vetture' ? 'Vetture' : 'Gruppi'}</b>
+        <span className="muted">
+          Trascina per cambiare ordine. {Icon.printSm} = esce nelle liste stampate/esportate. Le colonne <span className="tag base">base</span> servono al programma e non si eliminano.
+        </span>
+        <button className="icon-btn" onClick={onClose} title="Chiudi">
+          {Icon.close}
+        </button>
+      </div>
+      <ul className="cols-list">
+        {list.map((c, i) => (
+          <li
+            key={c.id}
+            draggable
+            className={drag === c.id ? 'dragging' : ''}
+            onDragStart={(e) => (e.dataTransfer.setData('text/x-aa-col-panel', c.id), setDrag(c.id))}
+            onDragEnd={() => setDrag(null)}
+            onDragOver={(e) => e.dataTransfer.types.includes('text/x-aa-col-panel') && e.preventDefault()}
+            onDrop={(e) => {
+              const id = e.dataTransfer.getData('text/x-aa-col-panel');
+              setDrag(null);
+              if (id && id !== c.id) save((l) => moveColumn(l, id, c.id));
+            }}
+          >
+            <span className="grip" title="Trascina">
+              ⋮⋮
+            </span>
+            <input
+              className="col-name"
+              value={c.label}
+              placeholder={c.def?.label}
+              onChange={(e) => patch(c.id, { label: e.target.value || undefined })}
+              title="Nome della colonna (puoi cambiarlo)"
+            />
+            {!c.custom && <span className={`tag ${c.def?.kind === 'base' ? 'base' : ''}`}>{c.def?.auto ? 'automatica' : c.def?.kind === 'base' ? 'base' : 'info'}</span>}
+            {c.custom && <span className="tag">aggiunta</span>}
+            <span className="spacer" />
+            <button className="icon-btn" disabled={i === 0} onClick={() => move(c.id, -1)} title="Sposta a sinistra">
+              ↑
+            </button>
+            <button className="icon-btn" disabled={i === list.length - 1} onClick={() => move(c.id, 1)} title="Sposta a destra">
+              ↓
+            </button>
+            <button className={`print-toggle ${c.print ? 'on' : ''}`} onClick={() => patch(c.id, { print: !c.print })} title={c.print ? 'Esce nelle liste: clic per toglierla' : 'Non esce nelle liste: clic per metterla'}>
+              {c.print ? Icon.printSm : Icon.noPrint}
+            </button>
+            <button className="danger icon-btn" disabled={c.def?.kind === 'base'} onClick={() => remove(c)} title={c.def?.kind === 'base' ? 'Colonna base: serve al programma, non si elimina' : 'Elimina la colonna e i suoi dati'}>
+              {Icon.trash}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="cols-add">
+        <input placeholder="Nome della nuova colonna (es. Box, Arrivo, Pagato…)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+        <button className="primary" disabled={!name.trim()} onClick={add}>
+          {Icon.plus} Aggiungi colonna
+        </button>
+      </div>
+      {removed.length > 0 && (
+        <div className="cols-removed">
+          <span className="muted">Rimetti:</span>
+          {removed.map((d) => (
+            <button key={d.id} onClick={() => patch(d.id, { removed: false })}>
+              {Icon.plus} {d.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
