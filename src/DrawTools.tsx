@@ -64,30 +64,35 @@ export const TOOLS: { mode: MapMode; label: string; icon: ReactNode; hint: strin
   },
 ];
 
-/** Strumenti di disegno nel pannello laterale (anche da chiuso, solo icone). */
-export default function DrawTools({ mode, onMode, collapsed }: { mode: MapMode; onMode: (m: MapMode) => void; collapsed: boolean }) {
+/** Barra degli strumenti di disegno, sospesa sul lato sinistro della mappa. */
+export default function DrawTools({ mode, onMode }: { mode: MapMode; onMode: (m: MapMode) => void }) {
   const active = TOOLS.find((t) => t.mode === mode);
   return (
-    <section className="draw-tools">
-      {!collapsed && <h3>Disegna</h3>}
-      <div className="tool-grid">
-        {TOOLS.map((t) => (
+    <>
+      <nav className="tool-rail" aria-label="Strumenti di disegno">
+        <button className={mode === 'select' ? 'tool active' : 'tool'} title="Seleziona: clic su piazzole, zone e disegni (Esc)" data-label="Seleziona" onClick={() => onMode('select')}>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden>
+            <path d="M5 3l14 8-6 1.5L10 19 5 3Z" />
+          </svg>
+        </button>
+        <span className="rail-sep" />
+        {TOOLS.filter((t) => t.mode !== 'select').map((t) => (
           <button
             key={t.mode}
             className={mode === t.mode ? 'tool active' : 'tool'}
             title={`${t.label}: ${t.hint}`}
+            data-label={t.label}
             onClick={() => onMode(mode === t.mode ? 'select' : t.mode)}
           >
             {t.icon}
-            {!collapsed && <span>{t.label}</span>}
           </button>
         ))}
-      </div>
-      {!collapsed && mode !== 'select' && active && (
-        <p className="tool-hint">
-          {active.hint} <span className="muted">Esc per annullare, Alt per non agganciare.</span>
-        </p>
+      </nav>
+      {mode !== 'select' && active && (
+        <div className="tool-hint">
+          <b>{active.label}</b> · {active.hint} <span className="muted">Esc per annullare, Alt per non agganciare.</span>
+        </div>
       )}
-    </section>
+    </>
   );
 }

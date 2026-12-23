@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import MapView, { type MapMode } from './MapView';
 import DrawTools from './DrawTools';
 import LayersPanel from './LayersPanel';
+import { Icon } from './icons';
 import { patDownload, PAT_CRS, SAN_MARTINO } from './pat';
 import { fromLonLat } from 'ol/proj';
 import Tables from './Tables';
@@ -89,16 +90,37 @@ function PatTools({ onMessage }: { onMessage: (m: string) => void }) {
   );
 }
 
-const DRAW_HINTS: Record<MapMode, string> = {
-  select: '',
-  'draw-zone': 'Zona: clic sui vertici, doppio clic per chiudere.',
-  'draw-arrow': 'Freccia: clic sui punti del percorso, doppio clic sull’ultimo (dove va la punta).',
-  'draw-road': 'Strada: clic sui punti, doppio clic per finire. La larghezza si cambia dopo, in metri.',
-  'draw-label': 'Etichetta: clic dove metterla, poi scrivi il testo nel pannello a destra.',
-  'draw-callout': 'Etichetta con freccia: primo clic dove va il riquadro, secondo clic dove punta.',
-  'draw-co': 'Controllo orario: clic dove metterlo.',
-  'draw-dim': 'Quota: clic sul primo punto e sul secondo. Si aggancia agli angoli e ai lati di piazzole e zone (Alt per non agganciare).',
-};
+/** Pannello a destra: proprietà dell'elemento scelto e livelli, in due schede. */
+function SidePanel({ closed, onToggle }: { closed: boolean; onToggle: () => void }) {
+  const selection = useStore((s) => s.selection);
+  const [tab, setTab] = useState<'props' | 'layers'>('props');
+  // Quando si sceglie un elemento sulla mappa si torna alle sue proprietà.
+  useEffect(() => {
+    if (selection) setTab('props');
+  }, [selection]);
+  if (closed)
+    return (
+      <button className="side-open" title="Apri il pannello Proprietà e Livelli" onClick={onToggle}>
+        {Icon.panel}
+      </button>
+    );
+  return (
+    <aside className="side">
+      <div className="side-tabs">
+        <button className={tab === 'props' ? 'active' : ''} onClick={() => setTab('props')}>
+          Proprietà
+        </button>
+        <button className={tab === 'layers' ? 'active' : ''} onClick={() => setTab('layers')}>
+          Livelli
+        </button>
+        <button className="side-toggle" title="Chiudi il pannello (più spazio per la mappa)" onClick={onToggle}>
+          {Icon.close}
+        </button>
+      </div>
+      <div className="side-body">{tab === 'props' ? <Inspector /> : <LayersPanel />}</div>
+    </aside>
+  );
+}
 
 export default function App() {
   const project = useStore((s) => s.project);
@@ -124,6 +146,17 @@ export default function App() {
   const tiffInput = useRef<HTMLInputElement>(null);
   const excelInput = useRef<HTMLInputElement>(null);
   const projectInput = useRef<HTMLInputElement>(null);
+  const fileMenu = useRef<HTMLDetailsElement>(null);
+  // I menu a tendina si chiudono cliccando fuori.
+  useEffect(() => {
+    const close = (e: MouseEvent) => {
+      document.querySelectorAll('details.menu[open]').forEach((d) => {
+        if (!d.contains(e.target as Node)) d.removeAttribute('open');
+      });
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, []);
 
   const onMessage = useCallback((m: string) => setMessage(m), []);
 
@@ -254,45 +287,54 @@ export default function App() {
     {printPages && <PrintPages pages={printPages} />}
     <div className={`app ${mode === 'draw-zone' ? 'drawing' : ''}`}>
       <header className="toolbar">
-        <strong className="brand">AppAssistenze</strong>
+        <div className="brand">
+          {Icon.logo}
+          <span>AppAssistenze</span>
+        </div>
         <div className="seg views">
           <button className={view === 'mappa' ? 'active' : ''} onClick={() => st.setView('mappa')}>
-            Mappa
+            {Icon.map} Mappa
           </button>
           <button className={view === 'tabelle' ? 'active' : ''} onClick={() => st.setView('tabelle')}>
-            Tabelle
+            {Icon.table} Tabelle
           </button>
         </div>
-        <input
-          className="project-name"
-          value={project.name}
-          onChange={(e) => st.rename(e.target.value)}
-          title="Nome progetto"
-        />
-        <div className="group">
-          <button
-            onClick={() => {
-              if (window.confirm('Iniziare un progetto nuovo? Quello attuale verrà sostituito (salvalo prima se serve).')) {
-                st.setProject(emptyProject());
-                setTiffFile(null);
-              }
-            }}
-          >
-            Nuovo
-          </button>
-          <button onClick={() => projectInput.current?.click()}>Apri…</button>
-          <button
-            onClick={() => download(`${project.name || 'progetto'}.assistenze.json`, JSON.stringify(project, null, 1))}
-            title="Salva un file con zone, piazzole e dati. La foto non è inclusa."
-          >
-            Salva
-          </button>
-        </div>
-        <div className="group">
-          <button onClick={() => tiffInput.current?.click()}>Foto GeoTIFF…</button>
-          <button onClick={() => excelInput.current?.click()}>Importa Excel…</button>
-          <button onClick={() => exportExcel(project)}>Esporta Excel</button>
-        </div>
+        <input className="project-name" value={project.name} onChange={(e) => st.rename(e.target.value)} title="Nome progetto" placeholder="Nome progetto" />
+        <details className="menu file-menu" ref={fileMenu}>
+          <summary>
+            {Icon.file} File {Icon.chevron}
+          </summary>
+          <div className="menu-panel" onClick={() => fileMenu.current?.removeAttribute('open')}>
+            <button
+              onClick={() => {
+                if (window.confirm('Iniziare un progetto nuovo? Quello attuale verrà sostituito (salvalo prima se serve).')) {
+                  st.setProject(emptyProject());
+                  setTiffFile(null);
+                }
+              }}
+            >
+              {Icon.plus} Nuovo progetto
+            </button>
+            <button onClick={() => projectInput.current?.click()}>{Icon.open} Apri…</button>
+            <button
+              onClick={() => download(`${project.name || 'progetto'}.assistenze.json`, JSON.stringify(project, null, 1))}
+              title="Salva un file con zone, piazzole e dati. La foto non è inclusa."
+            >
+              {Icon.save} Salva <span className="kbd-hint">file .json</span>
+            </button>
+            <hr />
+            <button onClick={() => tiffInput.current?.click()}>{Icon.photo} Foto GeoTIFF…</button>
+            <button onClick={() => excelInput.current?.click()}>{Icon.upload} Importa Excel…</button>
+            <button onClick={() => exportExcel(project)}>{Icon.download} Esporta Excel</button>
+            {project.groups.length === 0 && project.vehicles.length === 0 && (
+              <>
+                <hr />
+                <button onClick={() => st.setProject(sampleProject())}>{Icon.sparkle} Carica esempio</button>
+              </>
+            )}
+          </div>
+        </details>
+        <div className="spacer" />
         {view === 'mappa' && (
           <div className="group">
             <div className="seg">
@@ -304,15 +346,17 @@ export default function App() {
               </button>
             </div>
             <button
-              className={snap ? 'active' : ''}
+              className={`toggle ${snap ? 'on' : ''}`}
               title="Aggancio magnetico: avvicinando una piazzola a un'altra gli spigoli si attaccano e l'angolo si allinea. Tieni Alt mentre trascini per staccarlo al volo."
               onClick={() => st.setSnap(!snap)}
             >
-              🧲 Magnete {snap ? 'sì' : 'no'}
+              {Icon.magnet} Magnete {snap ? 'sì' : 'no'}
             </button>
-            <details className="backdrops">
-              <summary>🗺 Sfondi</summary>
-              <div className="backdrops-panel">
+            <details className="menu backdrops">
+              <summary>
+                {Icon.layers} Sfondi {Icon.chevron}
+              </summary>
+              <div className="menu-panel backdrops-panel">
                 <label>
                   Ortofoto: <b>{Math.round(photoOpacity * 100)}%</b>
                   <input type="range" min={0} max={1} step={0.05} value={photoOpacity} onChange={(e) => st.setPhotoOpacity(parseFloat(e.target.value))} />
@@ -341,26 +385,14 @@ export default function App() {
                 <p className="muted">100% = coprente, 0% = invisibile. La mappa dal web sta sotto l'ortofoto.</p>
               </div>
             </details>
-            <button
-              className={sheetView ? 'active' : 'primary'}
-              onClick={() => (sheetView ? st.setSheetView(null) : st.openSheet(null))}
-            >
-              {sheetView ? 'Chiudi tavola' : 'Tavola / Stampa…'}
+            <button className={sheetView ? 'active' : 'primary'} onClick={() => (sheetView ? st.setSheetView(null) : st.openSheet(null))}>
+              {sheetView ? Icon.close : Icon.print} {sheetView ? 'Chiudi tavola' : 'Tavola / Stampa…'}
             </button>
           </div>
         )}
-        {project.groups.length === 0 && project.vehicles.length === 0 && (
-          <button className="ghost" onClick={() => st.setProject(sampleProject())}>
-            Carica esempio
-          </button>
-        )}
       </header>
 
-      {mode !== 'select' && sideClosed && view === 'mappa' && (
-        <div className="message info">
-          {DRAW_HINTS[mode]} <span className="muted">Esc per annullare.</span>
-        </div>
-      )}
+      <div className="toasts">
       {message && (
         <div className="message" onClick={() => setMessage('')}>
           {message} <span className="muted">(clic per chiudere)</span>
@@ -372,6 +404,7 @@ export default function App() {
         </div>
       )}
 
+      </div>
       <main className={sheetView ? 'main sheet-mode' : 'main'} hidden={view === 'tabelle'}>
         <div className="sheet-area" ref={areaRef}>
         <div
@@ -385,18 +418,30 @@ export default function App() {
           <MapView tiffFile={tiffFile} mode={mode} onModeChange={setMode} onMessage={onMessage} />
           <SheetOverlay />
         </div>
+        {!sheetView && <DrawTools mode={mode} onMode={setMode} />}
+        {!sheetView && !tiffFile && basemap === 'none' && project.zones.length === 0 && !project.groups.some((g) => g.pos) && (
+          <div className="empty-state">
+            <h2>Iniziamo il parco assistenze</h2>
+            <p className="muted">Metti sotto un'ortofoto, poi disegna le zone e posiziona le piazzole.</p>
+            <div className="empty-actions">
+              <button className="primary" onClick={() => tiffInput.current?.click()}>
+                {Icon.photo} Carica la foto GeoTIFF
+              </button>
+              <button onClick={() => st.setBasemap('pat')}>{Icon.map} Ortofoto della Provincia</button>
+              <button onClick={() => excelInput.current?.click()}>{Icon.upload} Importa Excel</button>
+            </div>
+            {project.groups.length === 0 && project.vehicles.length === 0 && (
+              <button className="link" onClick={() => st.setProject(sampleProject())}>
+                oppure prova con un progetto di esempio
+              </button>
+            )}
+          </div>
+        )}
         </div>
         {sheetView ? (
           <SheetPanel onPrint={startPrint} onPrintAll={printAll} />
         ) : (
-          <aside className={sideClosed ? 'side closed' : 'side'}>
-            <button className="side-toggle" title={sideClosed ? 'Apri il pannello' : 'Chiudi il pannello (restano le icone)'} onClick={() => setSideClosed(!sideClosed)}>
-              {sideClosed ? '◀' : '▶'}
-            </button>
-            <DrawTools mode={mode} onMode={setMode} collapsed={sideClosed} />
-            {!sideClosed && <LayersPanel />}
-            {!sideClosed && <Inspector />}
-          </aside>
+          <SidePanel closed={sideClosed} onToggle={() => setSideClosed(!sideClosed)} />
         )}
       </main>
       {view === 'tabelle' ? (

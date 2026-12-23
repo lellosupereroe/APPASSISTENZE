@@ -1,0 +1,65 @@
+import type { ReactNode } from 'react';
+
+/** Icone semplici a tratto (stile "outline"), 18 px. */
+const svg = (d: ReactNode, size = 18) => (
+  <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="ico">
+    {d}
+  </svg>
+);
+
+export const Icon = {
+  logo: (
+    <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden className="logo">
+      <rect width="32" height="32" rx="8" fill="currentColor" />
+      <path d="M8 22V12l4-3 4 3v10M16 22V15l4-3 4 3v7" fill="none" stroke="#fff" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M6 23h20" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  ),
+  map: svg(<path d="M9 4 3 6.5v13L9 17l6 3 6-2.5v-13L15 7 9 4Zm0 0v13m6-10v13" />),
+  table: svg(
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M3 10h18M3 15h18M9 10v10" />
+    </>,
+  ),
+  file: svg(
+    <>
+      <path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z" />
+    </>,
+  ),
+  plus: svg(<path d="M12 5v14M5 12h14" />),
+  open: svg(<path d="M4 7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v1M4 7v10a2 2 0 0 0 2 2h11l3-8H8l-3 8" />),
+  save: svg(
+    <>
+      <path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4Z" />
+      <path d="M8 4v5h7V4M8 20v-6h8v6" />
+    </>,
+  ),
+  photo: svg(
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <circle cx="9" cy="10" r="2" />
+      <path d="m21 16-5-5-9 9" />
+    </>,
+  ),
+  upload: svg(<path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />),
+  download: svg(<path d="M12 4v12m0 0-4-4m4 4 4-4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />),
+  magnet: svg(<path d="M6 4v7a6 6 0 0 0 12 0V4h-4v7a2 2 0 0 1-4 0V4H6Zm0 4h4m4 0h4" />),
+  layers: svg(<path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5" />),
+  print: svg(
+    <>
+      <path d="M7 9V4h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" />
+      <rect x="7" y="14" width="10" height="6" rx="1" />
+    </>,
+  ),
+  close: svg(<path d="M6 6l12 12M18 6 6 18" />),
+  chevron: svg(<path d="m6 9 6 6 6-6" />, 14),
+  sliders: svg(<path d="M4 6h10m4 0h2M4 12h4m4 0h8M4 18h12m4 0h0M16 4v4M10 10v4M18 16v4" />),
+  panel: svg(
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M15 4v16" />
+    </>,
+  ),
+  sparkle: svg(<path d="M12 3v4m0 10v4M3 12h4m10 0h4M6 6l2.5 2.5m7 7L18 18M6 18l2.5-2.5m7-7L18 6" />),
+};

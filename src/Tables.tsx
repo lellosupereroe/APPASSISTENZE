@@ -187,13 +187,13 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
     <div className={full ? 'tables full' : 'tables'}>
       <div className="tabs">
         {/* Prima le vetture (le iscrizioni), poi i gruppi che nascono dalla loro assistenza. */}
-        <button className={tab === 'vetture' ? 'active' : ''} onClick={() => setTab('vetture')}>
+        <button className={tab === 'vetture' ? 'tab active' : 'tab'} onClick={() => setTab('vetture')}>
           1. Vetture ({project.vehicles.length})
         </button>
-        <button className={tab === 'gruppi' ? 'active' : ''} onClick={() => setTab('gruppi')}>
+        <button className={tab === 'gruppi' ? 'tab active' : 'tab'} onClick={() => setTab('gruppi')}>
           2. Gruppi per assistenza ({placed}/{project.groups.length} posizionati)
         </button>
-        <button className={tab === 'zone' ? 'active' : ''} onClick={() => setTab('zone')}>
+        <button className={tab === 'zone' ? 'tab active' : 'tab'} onClick={() => setTab('zone')}>
           3. Zone e riepilogo ({project.zones.length})
         </button>
         <input className="filter" placeholder="Cerca…" value={filter} onChange={(e) => setFilter(e.target.value)} />

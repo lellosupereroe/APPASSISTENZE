@@ -28,12 +28,8 @@ export default function LayersPanel() {
   const drawable = layers.filter((l) => !OBJECT_LAYERS.includes(l.id));
 
   return (
-    <details
-      className="layers-panel"
-      open={localStorage.getItem('aa-livelli-chiusi') !== '1'}
-      onToggle={(e) => localStorage.setItem('aa-livelli-chiusi', (e.target as HTMLDetailsElement).open ? '0' : '1')}
-    >
-      <summary>Livelli</summary>
+    <section className="layers-panel">
+      <p className="muted intro">Come nei CAD: ogni disegno sta in un livello. In “Tavola / Stampa…” scegli quali livelli compaiono in ogni tavola.</p>
       <label className="active-layer">
         Nuovi disegni nel livello
         <select value={active ?? ''} onChange={(e) => st.setActiveLayer(e.target.value || null)}>
@@ -97,7 +93,7 @@ export default function LayersPanel() {
       <button className="small" onClick={() => setOpen(st.addLayer(`Livello ${layers.length - DEFAULT_COUNT + 1}`))}>
         + Nuovo livello
       </button>
-    </details>
+    </section>
   );
 }
 
