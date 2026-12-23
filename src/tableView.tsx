@@ -12,6 +12,11 @@ export interface Col<T> {
   test?: (row: T, filter: string) => boolean;
   title?: string;
   noFilter?: boolean;
+  /** Testo da esportare (assente = il valore); con noExport la colonna non si esporta. */
+  text?: (row: T) => string | number | null | undefined;
+  noExport?: boolean;
+  /** Nome della colonna nei file esportati, se l'intestazione non è un testo. */
+  exportLabel?: string;
 }
 
 export type Sort = { key: string; dir: 1 | -1 } | null;

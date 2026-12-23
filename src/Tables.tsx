@@ -1,9 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useStore, groupNumbers, newId, nextGroupCode } from './store';
 import { placeGroup, showOnMap, zoomToGroup } from './actions';
 import { findProblems, formatM, polygonArea, sameName } from './geom';
 import { checkVehicles, type Issue } from './checks';
 import { useTableView, matchText, type Col } from './tableView';
+import { groupColor, darker, PALETTE } from './groupColors';
+import { exportListExcel, printList, type ListData } from './listExport';
+import { Icon } from './icons';
 import type { Group, Vehicle, VehicleStatus } from './types';
 
 type Tab = 'gruppi' | 'vetture' | 'zone';
@@ -19,6 +22,11 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
   const [tab, setTab] = useState<Tab>('vetture');
   const [filter, setFilter] = useState('');
   const [onlyTodo, setOnlyTodo] = useState(false);
+  // Colori dei gruppi nelle liste: si accendono quando servono, di base si lavora in neutro.
+  const [colors, setColorsState] = useState(() => localStorage.getItem('aa-colori-gruppi') === '1');
+  const setColors = (v: boolean) => (localStorage.setItem('aa-colori-gruppi', v ? '1' : '0'), setColorsState(v));
+  const [exportColors, setExportColors] = useState<boolean | null>(null);
+  const exportMenu = useRef<HTMLDetailsElement>(null);
   const project = useStore((s) => s.project);
   const selection = useStore((s) => s.selection);
   const st = useStore.getState();
@@ -70,6 +78,7 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
       {
         key: 'check',
         label: '⚠',
+        noExport: true,
         title: 'Controlli: errori (rosso) e avvisi (giallo). Clic per ordinare.',
         value: (v) => {
           const l = issues.get(v.id);
@@ -123,7 +132,7 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
         test: (v, f) => v.status === f,
       },
       text('note', 'Note'),
-      { key: 'actions', label: '', value: () => null, noFilter: true },
+      { key: 'actions', label: '', value: () => null, noFilter: true, noExport: true },
     ];
   }, [issues, full, project.groups, areaOptions]);
 
@@ -145,6 +154,7 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
           return n.length ? Math.min(...n) : null;
         },
         test: (g, f) => nums(g).some((n) => matchText(n, f)) || matchText(nums(g).join(' '), f),
+        text: (g) => nums(g).join(' '),
       },
       {
         key: 'warn',
@@ -164,6 +174,7 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
           { value: '=posizionato', label: 'posizionati' },
         ],
         title: 'Clic per ordinare per posizionato / da posizionare',
+        exportLabel: 'Posizione',
       },
     ];
   }, [project.vehicles, areaOptions, groupWarnings]);
@@ -182,6 +193,69 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
   const vView = useTableView(vehicleRows, vehicleCols, vehicleId, vehicleNum);
   const gView = useTableView(groupRows, groupCols, groupId, groupCodeOf);
   const view = tab === 'vetture' ? vView : tab === 'gruppi' ? gView : null;
+
+  const colorOfVehicle = (v: Vehicle) => groupColor(project.groups.find((g) => g.code === v.groupCode), project.groups);
+  const colorOfGroup = (g: Group) => groupColor(g, project.groups);
+
+  /** La lista come si vede: righe filtrate, nell'ordine attuale, colonne mostrate. */
+  const listData = (): ListData => {
+    const build = <T,>(rows: T[], cols: Col<T>[], color: (r: T) => string | null, title: string, v: typeof vView | typeof gView): ListData => {
+      // Colonne mostrate, senza quelle vuote in tutte le righe esportate (es. contatti non compilati).
+      const ec = cols.filter((c) => !c.noExport && rows.some((r) => String((c.text ?? c.value)(r) ?? '').trim() !== ''));
+      const label = (c: Col<T>) => c.exportLabel ?? (typeof c.label === 'string' ? c.label : c.key);
+      const filtersTxt = ec
+        .filter((c) => v.filters[c.key])
+        .map((c) => {
+          const f = v.filters[c.key];
+          return `${label(c)}: ${c.options?.find((o) => o.value === f)?.label ?? f}`;
+        });
+      if (filter) filtersTxt.unshift(`cerca “${filter}”`);
+      if (tab === 'gruppi' && onlyTodo) filtersTxt.push('solo da posizionare');
+      const sortCol = cols.find((c) => c.key === v.sort?.key);
+      const subtitle = [
+        `${rows.length} righe`,
+        filtersTxt.length ? `filtri: ${filtersTxt.join(', ')}` : 'nessun filtro',
+        sortCol ? `ordinate per ${label(sortCol)}${v.sort?.dir === -1 ? ' (decrescente)' : ''}` : null,
+        new Date().toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }),
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      return {
+        title: `${project.name || 'Assistenze'} - ${title}`,
+        subtitle,
+        headers: ec.map(label),
+        rows: rows.map((r) => ec.map((c) => (c.text ?? c.value)(r) ?? '')),
+        colors: rows.map((r) => (exportColors ? color(r) : null)),
+      };
+    };
+    return tab === 'vetture'
+      ? build(vView.rows, vehicleCols, colorOfVehicle, 'Vetture', vView)
+      : build(gView.rows, groupCols, colorOfGroup, 'Gruppi per assistenza', gView);
+  };
+
+  /** Dopo "+ Aggiungi": porta il cursore nella prima casella della riga nuova. */
+  const focusRow = (id: string) =>
+    setTimeout(() => {
+      const tr = document.querySelector<HTMLElement>(`tr[data-id="${CSS.escape(id)}"]`);
+      tr?.scrollIntoView({ block: 'nearest' });
+      tr?.querySelector<HTMLInputElement>('input')?.focus();
+    }, 50);
+  const addVehicle = () => {
+    const id = newId();
+    st.addVehicle({ id, num: null, team: '', noleggiatore: '', priority: 'M', driver1: '', driver2: '', make: '', model: '', scuderia: '', size: '', groupCode: '', area: '', referente: '', tel: '', note: '', status: 'attivo' });
+    focusRow(id);
+  };
+  const addGroup = (jolly: boolean) => {
+    let code: string;
+    if (jolly) {
+      let n = 1;
+      while (project.groups.some((g) => g.code === `J${n}`)) n++;
+      code = `J${n}`;
+    } else code = nextGroupCode(project.groups);
+    st.addGroup({ code, displayCode: code, team: '', length: 10, width: 8, area: '', note: '', ...(jolly ? { kind: 'jolly' as const } : {}) });
+    focusRow(code);
+  };
+  const rowColor = (c: string | null) => (colors && c ? ({ '--row': c, '--row-dot': darker(c) } as CSSProperties) : undefined);
 
   return (
     <div className={full ? 'tables full' : 'tables'}>
@@ -224,52 +298,41 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
             <label className="check">
               <input type="checkbox" checked={onlyTodo} onChange={(e) => setOnlyTodo(e.target.checked)} /> solo da posizionare
             </label>
-            <button
-              onClick={() => {
-                const code = nextGroupCode(project.groups);
-                st.addGroup({ code, displayCode: code, team: '', length: 10, width: 8, area: '', note: '' });
-              }}
-            >
-              + Gruppo
-            </button>
-            <button
-              title="Piazzola di riserva, non assegnata (blu)"
-              onClick={() => {
-                let n = 1;
-                while (project.groups.some((g) => g.code === `J${n}`)) n++;
-                st.addGroup({ code: `J${n}`, displayCode: `J${n}`, team: '', length: 10, width: 8, area: '', note: '', kind: 'jolly' });
-              }}
-            >
-              + Jolly
-            </button>
           </>
         )}
-        {tab === 'vetture' && (
-          <button
-            onClick={() =>
-              st.addVehicle({
-                id: newId(),
-                num: null,
-                team: '',
-                noleggiatore: '',
-                priority: 'M',
-                driver1: '',
-                driver2: '',
-                make: '',
-                model: '',
-                scuderia: '',
-                size: '',
-                groupCode: '',
-                area: '',
-                referente: '',
-                tel: '',
-                note: '',
-                status: 'attivo',
-              })
-            }
-          >
-            + Vettura
-          </button>
+        {tab !== 'zone' && (
+          <div className="list-tools">
+            <button
+              className={`toggle ${colors ? 'on' : ''}`}
+              title="Colora le righe col colore del gruppo di assistenza. Spegnilo per tornare al bianco."
+              onClick={() => setColors(!colors)}
+            >
+              <span className={`swatches ${colors ? 'on' : ''}`} aria-hidden>
+                <i style={{ background: PALETTE[0] }} />
+                <i style={{ background: PALETTE[6] }} />
+                <i style={{ background: PALETTE[3] }} />
+              </span>
+              Colori gruppi
+            </button>
+            <details className="menu export-menu" ref={exportMenu} onToggle={(e) => (e.target as HTMLDetailsElement).open && setExportColors(colors)}>
+              <summary title="Esporta la lista così come la vedi: stesse righe filtrate e stesso ordine">
+                {Icon.download} Esporta lista {Icon.chevron}
+              </summary>
+              <div className="menu-panel">
+                <div className="menu-note">
+                  {(tab === 'vetture' ? vView : gView).rows.length} righe, nell'ordine e con i filtri di adesso.
+                </div>
+                <label className="menu-check">
+                  <input type="checkbox" checked={!!exportColors} onChange={(e) => setExportColors(e.target.checked)} /> con i colori dei gruppi
+                </label>
+                <hr />
+                <button onClick={() => (exportMenu.current?.removeAttribute('open'), exportListExcel(listData()))}>{Icon.table} Excel (.xlsx)</button>
+                <button onClick={() => (exportMenu.current?.removeAttribute('open'), printList(listData()) || window.alert('Il browser ha bloccato la finestra di stampa: consenti i popup per questa pagina.'))}>
+                  {Icon.print} Stampa / PDF
+                </button>
+              </div>
+            </details>
+          </div>
         )}
       </div>
 
@@ -287,9 +350,22 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
               {gView.rows.map((g) => {
                   const isSel = selection?.kind === 'group' && selection.code === g.code;
                   return (
-                    <tr key={g.code} className={isSel ? 'selected' : ''} onClick={() => st.select({ kind: 'group', code: g.code })}>
+                    <tr
+                      key={g.code}
+                      data-id={g.code}
+                      className={`${isSel ? 'selected' : ''} ${colors && colorOfGroup(g) ? 'tinted' : ''}`}
+                      style={rowColor(colorOfGroup(g))}
+                      onClick={() => st.select({ kind: 'group', code: g.code })}
+                    >
                       <td>
+                        <span className="code-cell">
+                        {colors && g.kind !== 'jolly' && (
+                          <label className="dot-pick" title="Cambia il colore del gruppo (Alt+clic: torna automatico)" onClick={(e) => e.altKey && (e.preventDefault(), st.updateGroup(g.code, { color: undefined }))}>
+                            <input type="color" value={colorOfGroup(g) ?? '#ffffff'} onChange={(e) => st.updateGroup(g.code, { color: e.target.value })} />
+                          </label>
+                        )}
                         <input className="w-code" value={g.displayCode} onChange={(e) => st.updateGroup(g.code, { displayCode: e.target.value })} />
+                        </span>
                       </td>
                       <td>
                         {g.kind === 'jolly' ? (
@@ -338,6 +414,14 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
                     </tr>
                   );
                 })}
+              <tr className="add-row">
+                <td colSpan={groupCols.length}>
+                  <button onClick={() => addGroup(false)}>{Icon.plus} Aggiungi gruppo</button>
+                  <button onClick={() => addGroup(true)} title="Piazzola di riserva, non assegnata (blu)">
+                    {Icon.plus} Aggiungi jolly
+                  </button>
+                </td>
+              </tr>
             </tbody>
           </table>
         )}
@@ -347,15 +431,20 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
             <thead>{vView.head}</thead>
             <tbody {...vView.bodyProps}>
               {vView.rows.map((v) => (
-                <VehicleRow key={v.id} v={v} groups={project.groups} areaNames={areaNames} full={full} issues={issues.get(v.id)} />
+                <VehicleRow key={v.id} v={v} groups={project.groups} areaNames={areaNames} full={full} issues={issues.get(v.id)} style={rowColor(colorOfVehicle(v))} />
               ))}
               {vView.rows.length === 0 && (
                 <tr>
                   <td colSpan={vehicleCols.length} className="muted">
-                    Nessuna vettura con questi filtri.
+                    {project.vehicles.length ? 'Nessuna vettura con questi filtri.' : 'Ancora nessuna vettura: aggiungila qui sotto o importa l’Excel.'}
                   </td>
                 </tr>
               )}
+              <tr className="add-row">
+                <td colSpan={vehicleCols.length}>
+                  <button onClick={addVehicle}>{Icon.plus} Aggiungi vettura</button>
+                </td>
+              </tr>
             </tbody>
           </table>
         )}
@@ -475,7 +564,7 @@ function AreaSelect({ value, options, onChange }: { value: string; options: stri
   );
 }
 
-function VehicleRow({ v, groups, areaNames, full, issues }: { v: Vehicle; groups: Group[]; areaNames: string[]; full: boolean; issues?: Issue[] }) {
+function VehicleRow({ v, groups, areaNames, full, issues, style }: { v: Vehicle; groups: Group[]; areaNames: string[]; full: boolean; issues?: Issue[]; style?: CSSProperties }) {
   const st = useStore.getState();
   const up = (patch: Partial<Vehicle>) => st.updateVehicle(v.id, patch);
   // Cella evidenziata (rosso errore, giallo avviso) con la spiegazione al passaggio del mouse.
@@ -486,7 +575,7 @@ function VehicleRow({ v, groups, areaNames, full, issues }: { v: Vehicle; groups
   };
   const hasErr = issues?.some((i) => i.level === 'err');
   return (
-    <tr className={v.status === 'ritirato' ? 'ritirato' : v.status === 'da verificare' ? 'verificare' : ''}>
+    <tr data-id={v.id} style={style} className={`${v.status === 'ritirato' ? 'ritirato' : v.status === 'da verificare' ? 'verificare' : ''} ${style ? 'tinted' : ''}`}>
       <td className="check-cell" title={issues?.map((i) => `• ${i.msg}`).join('\n')}>
         {issues ? <span className={hasErr ? 'mark-err' : 'mark-warn'}>{hasErr ? '!' : '?'}</span> : null}
       </td>

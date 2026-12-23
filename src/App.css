@@ -588,3 +588,25 @@ button.link { border: 0; background: none; box-shadow: none; color: var(--accent
 button.link:hover { background: none; text-decoration: underline; }
 td input, td select { padding: 3px 6px; }
 .tables.full td select { min-width: 150px; }
+
+/* Liste: colori dei gruppi, esportazione, riga per aggiungere */
+.list-tools { display: flex; gap: 6px; align-items: center; margin-left: auto; }
+.list-tools + .tables-close { margin-left: 0; }
+.swatches { display: inline-flex; }
+.swatches i { width: 10px; height: 10px; border-radius: 50%; margin-left: -3px; border: 1.5px solid #fff; filter: grayscale(1) opacity(0.55); transition: filter 0.15s; }
+.swatches i:first-child { margin-left: 0; }
+.swatches.on i, button:hover .swatches i { filter: none; }
+.export-menu .menu-panel { left: auto; right: 0; min-width: 250px; }
+.menu-note { font-size: 12px; color: var(--muted); padding: 6px 10px 2px; }
+.menu-check { display: flex; align-items: center; gap: 6px; font-size: 13px; padding: 6px 10px; cursor: pointer; }
+tr.tinted td { background: var(--row); }
+tbody tr.tinted:hover td { background: color-mix(in srgb, var(--row) 82%, #1c2430 6%); }
+tr.tinted td input, tr.tinted td select { background: transparent; }
+tr.tinted td input:focus, tr.tinted td select:focus { background: #fff; }
+tr.tinted.selected td { box-shadow: inset 0 2px 0 var(--accent), inset 0 -2px 0 var(--accent); }
+.code-cell { display: flex; align-items: center; gap: 4px; }
+.dot-pick { display: inline-flex; width: 13px; height: 13px; border-radius: 50%; background: var(--row-dot); box-shadow: 0 0 0 2px #fff; cursor: pointer; flex: none; overflow: hidden; position: relative; }
+.dot-pick input { opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; cursor: pointer; }
+tr.add-row td { padding: 6px 4px 10px; border-bottom: 0; background: none !important; }
+tr.add-row button { border: 1px dashed var(--border-strong); box-shadow: none; background: none; color: var(--muted); margin-right: 6px; }
+tr.add-row button:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }

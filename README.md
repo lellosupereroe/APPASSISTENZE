@@ -119,3 +119,9 @@ Piazzole, Zone (contorni), Etichette “AREA”, Strade, Frecce, Testi ed etiche
 - Clic sul nome di un livello: nome, ordine e **regole** — in quali tavole compare (complessivo / aree) e in quali versioni (Dimensioni / Numeri). Le regole predefinite riproducono quelle di prima: quote solo nelle Dimensioni, etichette “AREA” solo nel complessivo.
 - In “Tavola / Stampa…”, **Cosa compare in questa tavola**: spunte dei livelli per la tavola e la versione aperte. Le scelte diverse dalla regola sono in grassetto, con ↺ per tornare alla regola.
 - Eccezione sul singolo disegno: “Tavole” → *solo in queste tavole…* oppure *in tutte tranne queste…*. La vecchia opzione “Solo nella tavola complessiva” diventa da sola “solo in: Complessivo”.
+
+## Liste: aggiungere righe, colori dei gruppi, esportazione
+
+- Le vetture e i gruppi si aggiungono dalla riga **“+ Aggiungi …”** in fondo alla tabella; il cursore va subito nella riga nuova.
+- **Colori gruppi** (in alto a destra della tabella) colora le righe col colore del gruppo di assistenza; spento si lavora in bianco. La scelta resta salvata nel browser. Nei Gruppi, con i colori accesi, il pallino accanto al codice cambia il colore (Alt+clic: torna automatico).
+- **Esporta lista**: le righe come le vedi (filtri, ricerca e ordine di adesso), le colonne mostrate tranne quelle vuote. *Excel (.xlsx)* con intestazione bloccata, filtri e bordi; *Stampa / PDF* apre una pagina pronta da stampare. “con i colori dei gruppi” parte come l'interruttore Colori gruppi.

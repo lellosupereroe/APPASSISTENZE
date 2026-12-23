@@ -144,6 +144,8 @@ export interface Group {
   pos?: Placement;
   /** "jolly": piazzola di riserva non assegnata (blu). */
   kind?: 'jolly';
+  /** Colore del gruppo per le liste (assente = automatico). */
+  color?: string;
 }
 
 export type Priority = 'M' | 'S' | 'GM' | '';
