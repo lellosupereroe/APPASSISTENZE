@@ -3,6 +3,7 @@ import MapView, { type MapMode } from './MapView';
 import DrawTools from './DrawTools';
 import LayersPanel from './LayersPanel';
 import { Icon } from './icons';
+import { desktop, flushShared, openShared, resumeShared, shareCurrent, stopShared, useShared } from './shared';
 import { patDownload, PAT_CRS, SAN_MARTINO } from './pat';
 import { fromLonLat } from 'ol/proj';
 import Tables from './Tables';
@@ -90,6 +91,41 @@ function PatTools({ onMessage }: { onMessage: (m: string) => void }) {
   );
 }
 
+/** Prima di sostituire il progetto aperto: se è condiviso, si smette di condividerlo (il file non si tocca). */
+async function leaveShared(): Promise<boolean> {
+  if (!useShared.getState().path) return true;
+  if (!window.confirm('Il progetto aperto è condiviso. Per aprirne o crearne un altro si smette di condividerlo (il file nella cartella resta com’è). Continuare?')) return false;
+  await stopShared();
+  return true;
+}
+
+/** Stato del progetto condiviso, accanto al nome. */
+function SharedBadge() {
+  const { path, status, lastSync, others, error } = useShared();
+  if (!path) return null;
+  const file = path.split(/[\\/]/).pop();
+  const time = lastSync ? new Date(lastSync).toLocaleTimeString('it-IT') : '–';
+  const text = status === 'error' ? 'Non raggiungibile' : status === 'syncing' ? 'Allineo…' : 'Condiviso';
+  const title = [
+    `File: ${path}`,
+    status === 'error' ? `Problema: ${error}` : `Ultimo allineamento: ${time}`,
+    others.length ? `Aperto anche da: ${others.join(', ')}` : 'Nessun altro PC collegato in questo momento',
+    'Le modifiche si salvano da sole nel file e arrivano agli altri PC (con Google Drive/OneDrive dopo pochi secondi).',
+  ].join('\n');
+  return (
+    <span className={`shared-badge ${status}`} title={title}>
+      <i className="dot" />
+      {text}
+      <span className="muted"> · {file}</span>
+      {others.length > 0 && (
+        <span className="others">
+          {Icon.users} {others.length === 1 ? others[0].split(' (')[0] : `${others.length} altri`}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** Pannello a destra: proprietà dell'elemento scelto e livelli, in due schede. */
 function SidePanel({ closed, onToggle }: { closed: boolean; onToggle: () => void }) {
   const selection = useStore((s) => s.selection);
@@ -147,6 +183,14 @@ export default function App() {
   const excelInput = useRef<HTMLInputElement>(null);
   const projectInput = useRef<HTMLInputElement>(null);
   const fileMenu = useRef<HTMLDetailsElement>(null);
+  const sharedPath = useShared((s) => s.path);
+  // App installata: riprende il progetto condiviso dell'ultima volta.
+  useEffect(() => {
+    void resumeShared(setMessage);
+    const flush = () => flushShared();
+    window.addEventListener('beforeunload', flush);
+    return () => window.removeEventListener('beforeunload', flush);
+  }, []);
   // I menu a tendina si chiudono cliccando fuori.
   useEffect(() => {
     const close = (e: MouseEvent) => {
@@ -300,13 +344,15 @@ export default function App() {
           </button>
         </div>
         <input className="project-name" value={project.name} onChange={(e) => st.rename(e.target.value)} title="Nome progetto" placeholder="Nome progetto" />
+        <SharedBadge />
         <details className="menu file-menu" ref={fileMenu}>
           <summary>
             {Icon.file} File {Icon.chevron}
           </summary>
           <div className="menu-panel" onClick={() => fileMenu.current?.removeAttribute('open')}>
             <button
-              onClick={() => {
+              onClick={async () => {
+                if (!(await leaveShared())) return;
                 if (window.confirm('Iniziare un progetto nuovo? Quello attuale verrà sostituito (salvalo prima se serve).')) {
                   st.setProject(emptyProject());
                   setTiffFile(null);
@@ -315,13 +361,34 @@ export default function App() {
             >
               {Icon.plus} Nuovo progetto
             </button>
-            <button onClick={() => projectInput.current?.click()}>{Icon.open} Apri…</button>
+            <button onClick={async () => (await leaveShared()) && projectInput.current?.click()}>{Icon.open} Apri…</button>
             <button
               onClick={() => download(`${project.name || 'progetto'}.assistenze.json`, JSON.stringify(project, null, 1))}
               title="Salva un file con zone, piazzole e dati. La foto non è inclusa."
             >
-              {Icon.save} Salva <span className="kbd-hint">file .json</span>
+              {Icon.save} Salva una copia <span className="kbd-hint">file .json</span>
             </button>
+            <hr />
+            {desktop ? (
+              <>
+                <button onClick={() => openShared(setMessage)} title="Apri il file di progetto che sta nella cartella condivisa (Google Drive, OneDrive, cartella di rete…)">
+                  {Icon.share} Apri progetto condiviso…
+                </button>
+                {sharedPath ? (
+                  <button onClick={() => window.confirm('Smettere di condividere? Il progetto resta in questo PC ma non si aggiorna più col file condiviso.') && stopShared()}>
+                    {Icon.close} Smetti di condividere
+                  </button>
+                ) : (
+                  <button onClick={() => shareCurrent(setMessage)} title="Metti questo progetto in un file nella cartella condivisa: da lì lo aprono anche gli altri PC">
+                    {Icon.share} Condividi questo progetto…
+                  </button>
+                )}
+              </>
+            ) : (
+              <button disabled title="Il lavoro in due sullo stesso file c'è nell'app installata (AppAssistenze-Setup.exe)">
+                {Icon.share} Progetto condiviso <span className="kbd-hint">app installata</span>
+              </button>
+            )}
             <hr />
             <button onClick={() => tiffInput.current?.click()}>{Icon.photo} Foto GeoTIFF…</button>
             <button onClick={() => excelInput.current?.click()}>{Icon.upload} Importa Excel…</button>
@@ -329,7 +396,7 @@ export default function App() {
             {project.groups.length === 0 && project.vehicles.length === 0 && (
               <>
                 <hr />
-                <button onClick={() => st.setProject(sampleProject())}>{Icon.sparkle} Carica esempio</button>
+                <button onClick={async () => (await leaveShared()) && st.setProject(sampleProject())}>{Icon.sparkle} Carica esempio</button>
               </>
             )}
           </div>
@@ -431,7 +498,7 @@ export default function App() {
               <button onClick={() => excelInput.current?.click()}>{Icon.upload} Importa Excel</button>
             </div>
             {project.groups.length === 0 && project.vehicles.length === 0 && (
-              <button className="link" onClick={() => st.setProject(sampleProject())}>
+              <button className="link" onClick={async () => (await leaveShared()) && st.setProject(sampleProject())}>
                 oppure prova con un progetto di esempio
               </button>
             )}

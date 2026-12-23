@@ -81,6 +81,8 @@ interface State {
   /** Accende/spegne un livello in una tavola per una versione (undefined = torna alla regola del livello). */
   setPageLayer: (key: string, layerId: string, mode: LabelMode, value: boolean | undefined) => void;
   setProject: (p: Project) => void;
+  /** Aggiornamento arrivato dall'altro PC: cambia i dati senza ricentrare la mappa né togliere la selezione. */
+  applyRemote: (p: Project) => void;
   rename: (name: string) => void;
   select: (s: Selection) => void;
   setLabelMode: (m: LabelMode) => void;
@@ -182,6 +184,17 @@ export const useStore = create<State>()(
           }),
         ),
       setProject: (project) => set((s) => ({ project, selection: null, sheetView: null, loadId: s.loadId + 1, activeLayer: null })),
+      applyRemote: (project) =>
+        set((s) => {
+          // Se l'elemento selezionato è stato eliminato dall'altro PC, si toglie la selezione.
+          const sel = s.selection;
+          const exists =
+            !sel ||
+            (sel.kind === 'group' && project.groups.some((g) => g.code === sel.code)) ||
+            (sel.kind === 'zone' && project.zones.some((z) => z.id === sel.id)) ||
+            (sel.kind === 'note' && (project.notes ?? []).some((n) => n.id === sel.id));
+          return { project, selection: exists ? sel : null };
+        }),
       rename: (name) => set((s) => mapProject(s, () => ({ name }))),
       select: (selection) => set({ selection }),
       setLabelMode: (labelMode) => set({ labelMode }),

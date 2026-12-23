@@ -125,3 +125,10 @@ Piazzole, Zone (contorni), Etichette “AREA”, Strade, Frecce, Testi ed etiche
 - Le vetture e i gruppi si aggiungono dalla riga **“+ Aggiungi …”** in fondo alla tabella; il cursore va subito nella riga nuova.
 - **Colori gruppi** (in alto a destra della tabella) colora le righe col colore del gruppo di assistenza; spento si lavora in bianco. La scelta resta salvata nel browser. Nei Gruppi, con i colori accesi, il pallino accanto al codice cambia il colore (Alt+clic: torna automatico).
 - **Esporta lista**: le righe come le vedi (filtri, ricerca e ordine di adesso), le colonne mostrate tranne Note e quelle vuote; righe su una linea, A4 verticale se ci stanno (altrimenti orizzontale o rimpicciolite), intestazione ripetuta su ogni pagina. *Excel (.xlsx)* con intestazione bloccata, filtri e bordi; *Stampa / PDF* apre una pagina pronta da stampare. “con i colori dei gruppi” parte come l'interruttore Colori gruppi.
+
+## Lavoro in due (app installata)
+
+Nell'app installata (`desktop/`), *File → Condividi questo progetto…* / *Apri progetto condiviso…* lavora su un file
+in una cartella sincronizzata (Google Drive, OneDrive, Dropbox, cartella di rete). Ogni 2,5 s l'app controlla il file;
+le modifiche si uniscono a tre vie elemento per elemento (`src/merge.ts`, `src/shared.ts`). Dettagli in `desktop/LEGGIMI.md`.
+

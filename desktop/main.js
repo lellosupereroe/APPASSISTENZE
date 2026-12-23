@@ -1,6 +1,12 @@
 // AppAssistenze come programma Windows: una finestra che apre l'app (lo stesso file HTML della versione browser).
-const { app, BrowserWindow, Menu, shell, dialog } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, ipcMain } = require('electron');
 const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const { execFile } = require('child_process');
+
+// Profilo separato (solo per le prove: due finestre come fossero due PC).
+if (process.env.AA_PROFILE) app.setPath('userData', process.env.AA_PROFILE);
 
 const INDEX = path.join(__dirname, 'app', 'index.html');
 let win = null;
@@ -24,7 +30,7 @@ function createWindow() {
     icon: path.join(__dirname, 'build', 'icon.png'),
     backgroundColor: '#f6f7f9',
     show: false,
-    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false },
+    webPreferences: { contextIsolation: true, sandbox: true, spellcheck: false, preload: path.join(__dirname, 'preload.js') },
   });
   win.once('ready-to-show', () => {
     win.maximize();
@@ -65,6 +71,116 @@ function createWindow() {
     if (choice === 1) e.preventDefault();
   });
 }
+
+// ---------- Progetto condiviso: file in una cartella sincronizzata (Google Drive, OneDrive, rete…) ----------
+
+const JSON_FILTER = [{ name: 'Progetto AppAssistenze', extensions: ['json'] }];
+const stem = (file) => path.basename(file).replace(/(\.assistenze)?\.json$/i, '');
+
+ipcMain.handle('aa:who', () => ({ user: os.userInfo().username, host: os.hostname() }));
+
+ipcMain.handle('aa:openDialog', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Apri progetto condiviso', filters: JSON_FILTER, properties: ['openFile'] });
+  return r.canceled ? null : r.filePaths[0];
+});
+
+ipcMain.handle('aa:saveDialog', async (_e, name) => {
+  const r = await dialog.showSaveDialog(win, { title: 'Dove mettere il progetto condiviso', defaultPath: name, filters: JSON_FILTER });
+  return r.canceled ? null : r.filePath;
+});
+
+ipcMain.handle('aa:read', async (_e, file) => {
+  const text = await fs.promises.readFile(file, 'utf8');
+  const st = await fs.promises.stat(file);
+  return { text, mtime: st.mtimeMs, size: st.size };
+});
+
+ipcMain.handle('aa:stat', async (_e, file) => {
+  try {
+    const st = await fs.promises.stat(file);
+    return { mtime: st.mtimeMs, size: st.size };
+  } catch {
+    return null;
+  }
+});
+
+// Scrittura "tutto o niente": prima un file temporaneo, poi lo si mette al posto di quello vero,
+// così l'altro PC non legge mai un file scritto a metà.
+ipcMain.handle('aa:write', async (_e, file, text) => {
+  const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.tmp`);
+  await fs.promises.writeFile(tmp, text, 'utf8');
+  try {
+    await fs.promises.rename(tmp, file);
+  } catch {
+    // Alcuni programmi di sincronizzazione bloccano la sostituzione: si scrive direttamente.
+    await fs.promises.writeFile(file, text, 'utf8');
+    await fs.promises.rm(tmp, { force: true });
+  }
+  const st = await fs.promises.stat(file);
+  return { mtime: st.mtimeMs, size: st.size };
+});
+
+// Copie create dai programmi di sincronizzazione quando i due PC salvano insieme:
+// "Rally (1).json", "Rally-NOMEPC.json", "Rally (conflicted copy …).json", "Rally (copia in conflitto …).json".
+ipcMain.handle('aa:conflicts', async (_e, file, since) => {
+  const dir = path.dirname(file);
+  const base = path.basename(file);
+  // Google Drive / OneDrive / Dropbox aggiungono il suffisso prima dell'ultima estensione: "Rally.assistenze (1).json".
+  const s = base.replace(/\.json$/i, '');
+  const ext = base.slice(s.length);
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`^${esc(s)}(?: ?\\([^)]*\\)|-[A-Z0-9][A-Z0-9-]*)${esc(ext)}$`);
+  let names = [];
+  try {
+    names = await fs.promises.readdir(dir);
+  } catch {
+    return [];
+  }
+  const out = [];
+  for (const n of names) {
+    if (n === base || !re.test(n)) continue;
+    const full = path.join(dir, n);
+    try {
+      const st = await fs.promises.stat(full);
+      if (st.isFile() && st.mtimeMs >= since) out.push(full);
+    } catch {}
+  }
+  return out;
+});
+
+// Le copie già unite si spostano (non si cancellano) in una sottocartella.
+ipcMain.handle('aa:archive', async (_e, file, copy) => {
+  const dir = path.join(path.dirname(file), `${stem(file)} - copie unite`);
+  await fs.promises.mkdir(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  await fs.promises.rename(copy, path.join(dir, `${stamp} ${path.basename(copy)}`));
+});
+
+// Chi ha aperto il progetto: ogni PC aggiorna un piccolo file in una cartella nascosta accanto al progetto.
+ipcMain.handle('aa:heartbeat', async (_e, file, id, name, leaving) => {
+  const dir = path.join(path.dirname(file), `.${stem(file)} - presenze`);
+  const me = path.join(dir, `${String(id).replace(/[^\w-]/g, '_')}.json`);
+  try {
+    if (!fs.existsSync(dir)) {
+      await fs.promises.mkdir(dir, { recursive: true });
+      if (process.platform === 'win32') execFile('attrib', ['+h', dir], () => {});
+    }
+    if (leaving) await fs.promises.rm(me, { force: true });
+    else await fs.promises.writeFile(me, JSON.stringify({ name, host: os.hostname(), ts: Date.now() }), 'utf8');
+    const others = [];
+    for (const n of await fs.promises.readdir(dir)) {
+      const full = path.join(dir, n);
+      if (full === me || !n.endsWith('.json')) continue;
+      try {
+        const p = JSON.parse(await fs.promises.readFile(full, 'utf8'));
+        if (Date.now() - p.ts < 90000) others.push(p.name || p.host);
+      } catch {}
+    }
+    return others;
+  } catch {
+    return [];
+  }
+});
 
 const menu = Menu.buildFromTemplate([
   {
