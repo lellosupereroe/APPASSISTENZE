@@ -89,8 +89,34 @@ const stem = (file) => path.basename(file).replace(/(\.assistenze)?\.json$/i, ''
 
 ipcMain.handle('aa:checkUpdates', () => updates(false));
 
-// Tavole in PDF: la pagina di stampa preparata dall'app (formati e pagine dal CSS), vettoriale.
 let lastPdfDir = null;
+
+// Liste in PDF: il documento si apre in una finestra nascosta e si salva come PDF (testo vero).
+ipcMain.handle('aa:savePdfHtml', async (_e, html, name) => {
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Salva il PDF della lista',
+    defaultPath: lastPdfDir ? path.join(lastPdfDir, name) : name,
+    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  });
+  if (r.canceled || !r.filePath) return null;
+  const tmp = path.join(os.tmpdir(), `appassistenze-lista-${process.pid}.html`);
+  await fs.promises.writeFile(tmp, html, 'utf8');
+  const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
+  try {
+    await w.loadFile(tmp);
+    const data = await w.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true });
+    await fs.promises.writeFile(r.filePath, data);
+  } finally {
+    w.destroy();
+    fs.promises.rm(tmp, { force: true }).catch(() => {});
+  }
+  lastPdfDir = path.dirname(r.filePath);
+  shell.openPath(r.filePath);
+  return r.filePath;
+});
+
+// Tavole in PDF: la pagina di stampa preparata dall'app (formati e pagine dal CSS), vettoriale.
+
 ipcMain.handle('aa:savePdf', async (_e, name) => {
   const r = await dialog.showSaveDialog(win, {
     title: 'Salva il PDF delle tavole',

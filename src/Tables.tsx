@@ -1,11 +1,12 @@
-import { useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
+import { useMemo, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
 import { useStore, groupNumbers, isGM, newId, nextGroupCode } from './store';
 import { placeGroup, showOnMap, zoomToGroup } from './actions';
 import { findProblems, formatM, polygonArea, sameName } from './geom';
 import { checkVehicles, type Issue } from './checks';
 import { useTableView, matchText, type Col } from './tableView';
 import { groupColor, darker, PALETTE } from './groupColors';
-import { exportListExcel, printList, type ListData } from './listExport';
+import { type ListData } from './listExport';
+import { ListExportDialog } from './ListExportDialog';
 import { Icon } from './icons';
 import type { ColumnSetting, Group, TableId, Vehicle, VehicleStatus } from './types';
 import { columnSettings, filledCount, newColumnId, removedColumns, resolveColumns, type ResolvedColumn } from './columns';
@@ -26,8 +27,7 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
   // Colori dei gruppi nelle liste: si accendono quando servono, di base si lavora in neutro.
   const [colors, setColorsState] = useState(() => localStorage.getItem('aa-colori-gruppi') === '1');
   const setColors = (v: boolean) => (localStorage.setItem('aa-colori-gruppi', v ? '1' : '0'), setColorsState(v));
-  const [exportColors, setExportColors] = useState<boolean | null>(null);
-  const exportMenu = useRef<HTMLDetailsElement>(null);
+  const [exportData, setListData] = useState<ListData | null>(null);
   const project = useStore((s) => s.project);
   const selection = useStore((s) => s.selection);
   const st = useStore.getState();
@@ -260,7 +260,6 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
         `${rows.length} righe`,
         filtersTxt.length ? `filtri: ${filtersTxt.join(', ')}` : 'nessun filtro',
         sortCol ? `ordinate per ${label(sortCol)}${v.sort?.dir === -1 ? ' (decrescente)' : ''}` : null,
-        new Date().toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }),
       ]
         .filter(Boolean)
         .join(' · ');
@@ -269,7 +268,7 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
         subtitle,
         headers: ec.map(label),
         rows: rows.map((r) => ec.map((c) => (c.text ?? c.value)(r) ?? '')),
-        colors: rows.map((r) => (exportColors ? color(r) : null)),
+        colors: rows.map((r) => color(r)),
       };
     };
     return tab === 'vetture'
@@ -358,24 +357,9 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
               </span>
               Colori gruppi
             </button>
-            <details className="menu export-menu" ref={exportMenu} onToggle={(e) => (e.target as HTMLDetailsElement).open && setExportColors(colors)}>
-              <summary title="Esporta la lista così come la vedi: stesse righe filtrate e stesso ordine">
-                {Icon.download} Esporta lista {Icon.chevron}
-              </summary>
-              <div className="menu-panel">
-                <div className="menu-note">
-                  {(tab === 'vetture' ? vView : gView).rows.length} righe, nell'ordine e con i filtri di adesso.
-                </div>
-                <label className="menu-check">
-                  <input type="checkbox" checked={!!exportColors} onChange={(e) => setExportColors(e.target.checked)} /> con i colori dei gruppi
-                </label>
-                <hr />
-                <button onClick={() => (exportMenu.current?.removeAttribute('open'), exportListExcel(listData()))}>{Icon.table} Excel (.xlsx)</button>
-                <button onClick={() => (exportMenu.current?.removeAttribute('open'), printList(listData()) || window.alert('Il browser ha bloccato la finestra di stampa: consenti i popup per questa pagina.'))}>
-                  {Icon.print} Stampa / PDF
-                </button>
-              </div>
-            </details>
+            <button onClick={() => setListData(listData())} title="Stampa, PDF o Excel della lista così come la vedi: stesse righe filtrate e stesso ordine">
+              {Icon.download} Esporta lista…
+            </button>
           </div>
         )}
       </div>
@@ -386,6 +370,7 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
           <option key={t} value={t} />
         ))}
       </datalist>
+      {exportData && <ListExportDialog data={exportData} defaultColors={colors} onClose={() => setListData(null)} onMessage={(m) => window.alert(m)} />}
       {colsOpen && tab !== 'zone' && <ColumnsPanel table={tab} onClose={() => setColsOpen(false)} />}
       {/* Campionati già scritti, proposti mentre si scrive. */}
       <datalist id="camp-list">

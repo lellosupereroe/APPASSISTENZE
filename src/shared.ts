@@ -10,6 +10,8 @@ interface DesktopApi {
   checkUpdates: () => Promise<void>;
   /** Salva la pagina di stampa come PDF (vettoriale); restituisce il file o null se annullato. */
   savePdf: (name: string) => Promise<string | null>;
+  /** Salva un documento HTML (es. una lista) come PDF; restituisce il file o null se annullato. */
+  savePdfHtml: (html: string, name: string) => Promise<string | null>;
   version: () => Promise<string>;
   openDialog: () => Promise<string | null>;
   saveDialog: (name: string) => Promise<string | null>;
