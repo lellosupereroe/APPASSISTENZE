@@ -35,7 +35,6 @@ import type { FeatureLike } from 'ol/Feature';
 import 'ol/ol.css';
 
 import { useStore, groupNumbers, newId, nextLetter, NOTE_DEFAULTS, ZONE_COLORS } from './store';
-import { planAll, type SideDims } from './dimPlacement';
 import { dimensionStyles, dimText, noteStyle, roadStyle, type NoteCtx } from './noteStyles';
 import { centroid, defaultLabelPos, findProblems, formatDim, setDimDecimals, groupCorners, smoothLine, nearestOnPolygon, rectCorners, snapPlacement, zoneTitle, type Problems } from './geom';
 import type { Coord, Group, LabelMode, Layer, Note, NoteKind, Paper, Placement, Project, Selection, TextMm } from './types';
@@ -191,53 +190,18 @@ function groupStyle(g: Group, ctx: StyleCtx, res: number, shown?: Coord[]): Styl
   ];
 
   if (ctx.labelMode === 'dim') {
-    // Misure con lo stesso stile delle quote. Fuori dalla piazzola, sul lato libero (catena delle vetture
-    // e totale), oppure dentro se fuori c'è un'altra piazzola, il bordo di un'area o un disegno.
+    // Misure con lo stesso stile delle quote, sempre dentro la piazzola e sempre dagli stessi lati:
+    // la lunghezza sul lato più in basso, la profondità sul lato più a destra.
     const dk = (k * ctx.t.dims * 10) / 16;
     const inset = 5 * k * res;
+    // Lati in senso antiorario: l'interno della piazzola è sempre a sinistra.
     const dim = (a: Coord, b: Coord, v: number) =>
       dimensionStyles(a, b, inset, { color: '#000', res: res, k, tk: dk, text: formatDim(v), ext: false, textTowardOffset: true });
-    const textH = 16 * dk * 1.08;
-    const first = 8 * k;
-    const rowH = textH + 7 * k;
-    const p = ctx.project;
-    // Mentre la piazzola si trascina (angoli diversi da quelli salvati) le quote restano dentro.
-    const saved = groupCorners(g);
-    const moving = !saved || corners.some((c, i) => Math.abs(c[0] - saved[i][0]) + Math.abs(c[1] - saved[i][1]) > 1e-6);
-    const plan = moving
-      ? null
-      : planAll(
-          p,
-          (rows) => (first + (rows - 1) * rowH + textH + 4 * k) * res,
-          5 * k * res,
-          (id) => {
-            const n = (p.notes ?? []).find((x) => x.id === id);
-            return !!n && ctx.noteVisible(n);
-          },
-          `${res.toPrecision(6)}|${k}|${dk}`,
-        ).get(g.code);
-    const outer = (sd: SideDims, v: number, row: number, chain: number[] | null) => {
-      const off = sd.sign * (first + row * rowH) * res;
-      const o = { color: '#000', res, k, tk: dk, ext: true, textTowardOffset: true };
-      if (!chain) return dimensionStyles(sd.a, sd.b, off, { ...o, text: formatDim(v) });
-      const len = Math.hypot(sd.b[0] - sd.a[0], sd.b[1] - sd.a[1]);
-      const ux = (sd.b[0] - sd.a[0]) / len, uy = (sd.b[1] - sd.a[1]) / len;
-      const out: Style[] = [];
-      let t = 0;
-      for (const part of chain) {
-        const a: Coord = [sd.a[0] + ux * t, sd.a[1] + uy * t];
-        t += part;
-        const b: Coord = [sd.a[0] + ux * t, sd.a[1] + uy * t];
-        out.push(...dimensionStyles(a, b, off, { ...o, text: formatDim(part) }));
-      }
-      return out;
-    };
-    const lengthDims = plan?.length
-      ? plan.chain
-        ? [...outer(plan.length, g.length, 0, plan.chain), ...outer(plan.length, g.length, 1, null)]
-        : outer(plan.length, g.length, 0, null)
-      : dim(corners[0], corners[1], g.length);
-    const widthDims = plan?.width ? outer(plan.width, g.width, 0, null) : dim(corners[1], corners[2], g.width);
+    const [c0, c1, c2, c3] = corners;
+    const midY = (p: Coord, q: Coord) => (p[1] + q[1]) / 2;
+    const midX = (p: Coord, q: Coord) => (p[0] + q[0]) / 2;
+    const lengthDims = midY(c0, c1) <= midY(c2, c3) + 1e-9 ? dim(c0, c1, g.length) : dim(c2, c3, g.length);
+    const widthDims = midX(c1, c2) >= midX(c3, c0) - 1e-9 ? dim(c1, c2, g.width) : dim(c3, c0, g.width);
     styles.push(
       new Style({
         geometry: new Point(center),
