@@ -411,6 +411,7 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
                             Posiziona
                           </button>
                         )}
+                        <DeleteGroup code={g.code} label={g.displayCode || g.code} pos={!!g.pos} vehicles={project.vehicles.filter((v) => v.groupCode === g.code).length} />
                       </td>
                     </tr>
                   );
@@ -505,6 +506,18 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
                             }}
                           >
                             Vai
+                          </button>
+                        )}
+                        {zone && (
+                          <button
+                            className="danger icon-btn"
+                            title="Elimina zona (dalla mappa e dal riepilogo; i gruppi dentro restano)"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (window.confirm(`Eliminare la zona “${zone.name}”? Sparisce anche dalla mappa. I gruppi che c'erano dentro restano, senza zona.`)) st.deleteZone(zone.id);
+                            }}
+                          >
+                            {Icon.trash}
                           </button>
                         )}
                       </td>
@@ -656,13 +669,32 @@ function VehicleRow({ v, groups, areaNames, full, issues, style }: { v: Vehicle;
       </td>
       <td className="actions">
         <button
-          className="danger"
+          className="danger icon-btn"
           title="Elimina vettura"
           onClick={() => window.confirm(`Eliminare la vettura ${v.num ?? ''} ${v.driver1}?`) && st.deleteVehicle(v.id)}
         >
-          ✕
+          {Icon.trash}
         </button>
       </td>
     </tr>
+  );
+}
+
+/** Elimina un gruppo: possibile solo se non ha vetture assegnate. */
+function DeleteGroup({ code, label, pos, vehicles }: { code: string; label: string; pos: boolean; vehicles: number }) {
+  const st = useStore.getState();
+  const blocked = vehicles > 0;
+  return (
+    <button
+      className="danger icon-btn"
+      disabled={blocked}
+      title={blocked ? `Non si può eliminare: ha ${vehicles} ${vehicles === 1 ? 'vettura assegnata' : 'vetture assegnate'}. Sposta o elimina prima le vetture.` : 'Elimina gruppo'}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (window.confirm(`Eliminare il gruppo ${label}?${pos ? ' La sua piazzola sparisce anche dalla mappa.' : ''}`)) st.deleteGroup(code);
+      }}
+    >
+      {Icon.trash}
+    </button>
   );
 }

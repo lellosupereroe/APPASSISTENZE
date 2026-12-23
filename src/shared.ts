@@ -7,6 +7,8 @@ import type { Project } from './types';
 interface DesktopApi {
   isDesktop: true;
   who: () => Promise<{ user: string; host: string }>;
+  checkUpdates: () => Promise<void>;
+  version: () => Promise<string>;
   openDialog: () => Promise<string | null>;
   saveDialog: (name: string) => Promise<string | null>;
   read: (file: string) => Promise<{ text: string; mtime: number; size: number }>;

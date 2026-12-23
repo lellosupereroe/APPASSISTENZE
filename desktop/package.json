@@ -1,7 +1,7 @@
 {
   "name": "appassistenze-desktop",
   "productName": "AppAssistenze",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "AppAssistenze - parco assistenze (versione da installare)",
   "author": "AppAssistenze",
   "private": true,
@@ -19,10 +19,26 @@
     "appId": "it.appassistenze.desktop",
     "productName": "AppAssistenze",
     "copyright": "AppAssistenze",
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.js", "preload.js", "app/**", "build/icon.png"],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "aggiornamenti.js",
+      "app/**",
+      "build/icon.png",
+      "main.js",
+      "preload.js"
+    ],
     "win": {
-      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "build/icon.ico",
       "artifactName": "AppAssistenze-Setup-${version}.${ext}"
     },
@@ -33,9 +49,14 @@
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
       "shortcutName": "AppAssistenze",
-      "installerLanguages": ["it_IT"],
+      "installerLanguages": [
+        "it_IT"
+      ],
       "language": "1040",
       "deleteAppDataOnUninstall": false
     }
+  },
+  "aggiornamenti": {
+    "repo": "lellosupereroe/APPASSISTENZE"
   }
 }

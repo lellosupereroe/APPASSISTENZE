@@ -99,6 +99,26 @@ async function leaveShared(): Promise<boolean> {
   return true;
 }
 
+/** Tema chiaro / scuro (ricordato su questo PC). La mappa e le tavole restano come verranno stampate. */
+function ThemeButton() {
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? 'light');
+  const dark = theme === 'dark';
+  return (
+    <button
+      className="theme-btn"
+      title={dark ? 'Passa al tema chiaro' : 'Passa al tema scuro'}
+      onClick={() => {
+        const t = dark ? 'light' : 'dark';
+        document.documentElement.dataset.theme = t;
+        localStorage.setItem('aa-tema', t);
+        setTheme(t);
+      }}
+    >
+      {dark ? Icon.sun : Icon.moon}
+    </button>
+  );
+}
+
 /** Stato del progetto condiviso, accanto al nome. */
 function SharedBadge() {
   const { path, status, lastSync, others, error } = useShared();
@@ -389,6 +409,11 @@ export default function App() {
                 {Icon.share} Progetto condiviso <span className="kbd-hint">app installata</span>
               </button>
             )}
+            {desktop && (
+              <button onClick={() => void desktop?.checkUpdates()} title="Controlla se è uscita una versione nuova dell'app e installala">
+                {Icon.download} Controlla aggiornamenti…
+              </button>
+            )}
             <hr />
             <button onClick={() => tiffInput.current?.click()}>{Icon.photo} Foto GeoTIFF…</button>
             <button onClick={() => excelInput.current?.click()}>{Icon.upload} Importa Excel…</button>
@@ -457,6 +482,7 @@ export default function App() {
             </button>
           </div>
         )}
+        <ThemeButton />
       </header>
 
       <div className="toasts">

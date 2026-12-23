@@ -85,10 +85,13 @@ export default function Inspector() {
         </label>
         <button
           className="danger small"
-          onClick={() => window.confirm(`Eliminare il gruppo ${g.displayCode}? Le vetture restano, senza gruppo.`) && st.deleteGroup(g.code)}
+          disabled={vehicles.length > 0}
+          title={vehicles.length > 0 ? 'Si può eliminare solo un gruppo senza vetture: sposta o elimina prima le vetture.' : ''}
+          onClick={() => window.confirm(`Eliminare il gruppo ${g.displayCode}? La piazzola sparisce anche dalla mappa.`) && st.deleteGroup(g.code)}
         >
           Elimina gruppo
         </button>
+        {vehicles.length > 0 && <p className="note">Si può eliminare solo quando non ha più vetture.</p>}
       </section>
     );
   }

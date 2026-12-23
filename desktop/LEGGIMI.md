@@ -40,6 +40,13 @@ condiviso si riprende da solo. La foto GeoTIFF non è nel file: ognuno la carica
 
 Con Google Drive e OneDrive imposta la cartella come “Disponibile offline” / “Mantieni sempre su questo dispositivo”.
 
+## Aggiornamenti
+
+All'avvio l'app controlla da sola se c'è una versione nuova; si può controllare anche da
+**File → Controlla aggiornamenti…** o **Aiuto → Controlla aggiornamenti…**. Con “Scarica e installa” l'app si chiude
+e parte l'installazione della versione nuova; progetti e impostazioni restano. Le versioni si leggono dalla pagina
+Releases del repository GitHub (indicato in `package.json` → `aggiornamenti.repo`), che deve essere pubblica.
+
 ## Dati
 
 Il lavoro resta salvato nel computer (cartella dell'utente di Windows), separato dal browser.

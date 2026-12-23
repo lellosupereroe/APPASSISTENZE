@@ -3,6 +3,9 @@ import './geotiffFix';
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+
+// Tema scelto l'ultima volta (prima del primo disegno, per evitare il lampo bianco).
+document.documentElement.dataset.theme = localStorage.getItem('aa-tema') === 'dark' ? 'dark' : 'light';
 import App from './App.tsx'
 
 createRoot(document.getElementById('root')!).render(

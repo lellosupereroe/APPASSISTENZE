@@ -9,7 +9,16 @@ const { execFile } = require('child_process');
 if (process.env.AA_PROFILE) app.setPath('userData', process.env.AA_PROFILE);
 
 const INDEX = path.join(__dirname, 'app', 'index.html');
+const { checkUpdates } = require('./aggiornamenti');
+
 let win = null;
+/** true = chiusura senza chiedere (es. per installare un aggiornamento). */
+let quitting = false;
+const quitNow = () => {
+  quitting = true;
+  app.quit();
+};
+const updates = (silent) => checkUpdates(win, { silent, onQuit: quitNow });
 
 // Una sola copia aperta: se la si riapre, torna in primo piano quella già aperta.
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -59,6 +68,7 @@ function createWindow() {
   });
   // Prima di chiudere ricorda di salvare una copia del progetto.
   win.on('close', (e) => {
+    if (quitting) return;
     const choice = dialog.showMessageBoxSync(win, {
       type: 'question',
       buttons: ['Chiudi', 'Annulla'],
@@ -76,6 +86,9 @@ function createWindow() {
 
 const JSON_FILTER = [{ name: 'Progetto AppAssistenze', extensions: ['json'] }];
 const stem = (file) => path.basename(file).replace(/(\.assistenze)?\.json$/i, '');
+
+ipcMain.handle('aa:checkUpdates', () => updates(false));
+ipcMain.handle('aa:version', () => app.getVersion());
 
 ipcMain.handle('aa:who', () => ({ user: os.userInfo().username, host: os.hostname() }));
 
@@ -218,6 +231,9 @@ const menu = Menu.buildFromTemplate([
   {
     label: 'Aiuto',
     submenu: [
+      { label: 'Controlla aggiornamenti…', click: () => updates(false) },
+      { label: 'Pagina delle versioni', click: () => shell.openExternal(`https://github.com/${require('./package.json').aggiornamenti.repo}/releases`) },
+      { type: 'separator' },
       {
         label: 'Informazioni su AppAssistenze',
         click: () =>
@@ -235,5 +251,7 @@ const menu = Menu.buildFromTemplate([
 app.whenReady().then(() => {
   Menu.setApplicationMenu(menu);
   createWindow();
+  // Controllo silenzioso poco dopo l'avvio (se non c'è internet non dice nulla).
+  if (!process.env.AA_PROFILE) setTimeout(() => updates(true), 8000);
 });
 app.on('window-all-closed', () => app.quit());

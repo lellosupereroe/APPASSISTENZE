@@ -4,6 +4,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('desktop', {
   isDesktop: true,
   who: () => ipcRenderer.invoke('aa:who'),
+  checkUpdates: () => ipcRenderer.invoke('aa:checkUpdates'),
+  version: () => ipcRenderer.invoke('aa:version'),
   openDialog: () => ipcRenderer.invoke('aa:openDialog'),
   saveDialog: (name) => ipcRenderer.invoke('aa:saveDialog', name),
   read: (file) => ipcRenderer.invoke('aa:read', file),
