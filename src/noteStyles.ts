@@ -18,6 +18,8 @@ export interface NoteCtx {
 }
 
 const font = (px: number, k: number) => `bold ${Math.round(px * k * 10) / 10}px sans-serif`;
+/** Carattere stretto da disegno tecnico per le quote (con ripieghi presenti su Windows e Linux). */
+const dimFont = (px: number, k: number) => `500 ${Math.round(px * 1.08 * k * 10) / 10}px "Arial Narrow", "Roboto Condensed", "Liberation Sans Narrow", "Helvetica Neue", sans-serif`;
 
 /** Simbolo del controllo orario: cerchio rosso con cronometro bianco. */
 function coIcon(color: string): string {
@@ -137,7 +139,7 @@ export function noteStyle(n: Note, resolution: number, ctx: NoteCtx): Style[] {
 export const dimLength = (n: Note) => (n.coords.length >= 2 ? Math.hypot(n.coords[1][0] - n.coords[0][0], n.coords[1][1] - n.coords[0][1]) : 0);
 
 /** Testo della quota: quello scritto, oppure la misura in metri. */
-export const dimText = (n: Note) => n.text.trim() || `${formatDim(Math.round(dimLength(n) * 100) / 100)} m`;
+export const dimText = (n: Note) => n.text.trim() || formatDim(dimLength(n));
 
 /** Quota disegnata: linea di misura (con richiami se scostata) e la misura sopra. */
 function dimStyle(n: Note, res: number, k: number, tk: number): Style[] {
@@ -172,9 +174,11 @@ export function dimensionStyles(a: Coord, b: Coord, off: number, o: DimOpts): St
   const ny = ux;
   const a2: Coord = [a[0] + nx * off, a[1] + ny * off];
   const b2: Coord = [b[0] + nx * off, b[1] + ny * off];
-  const stroke = new Stroke({ color, width: 1.3 * k, lineCap: 'butt' });
+  // Stile da tavola architettonica: linee sottili, tratti obliqui a 45° alle estremità.
+  const thin = new Stroke({ color, width: 0.8 * k, lineCap: 'butt' });
   const styles: Style[] = [];
 
+  // Linee di richiamo: dai punti misurati fino a poco oltre la linea di misura.
   if (o.ext && Math.abs(off) > 0) {
     const s = Math.sign(off);
     const gap = Math.min(2 * k * res, Math.abs(off) / 2);
@@ -186,38 +190,24 @@ export function dimensionStyles(a: Coord, b: Coord, off: number, o: DimOpts): St
             [p[0] + nx * s * gap, p[1] + ny * s * gap],
             [p[0] + nx * (off + s * over), p[1] + ny * (off + s * over)],
           ]),
-          stroke,
+          stroke: thin,
         }),
       );
     }
   }
 
-  // Frecce verso l'interno se c'è spazio, altrimenti trattini obliqui.
-  const head = 9 * k * res;
-  const half = 3 * k * res;
-  if (len > head * 2.5) {
-    const ia: Coord = [a2[0] + ux * head, a2[1] + uy * head];
-    const ib: Coord = [b2[0] - ux * head, b2[1] - uy * head];
-    styles.push(
-      new Style({ geometry: new LineString([ia, ib]), stroke }),
-      new Style({ geometry: wedge(ia, a2, half), fill: new Fill({ color }) }),
-      new Style({ geometry: wedge(ib, b2, half), fill: new Fill({ color }) }),
-    );
-  } else {
-    const t = 4 * k * res;
-    const tick = (p: Coord): Coord[] => [
-      [p[0] - (ux + nx) * t, p[1] - (uy + ny) * t],
-      [p[0] + (ux + nx) * t, p[1] + (uy + ny) * t],
-    ];
-    const thick = new Stroke({ color, width: 2 * k });
-    styles.push(
-      new Style({ geometry: new LineString([a2, b2]), stroke }),
-      new Style({ geometry: new LineString(tick(a2)), stroke: thick }),
-      new Style({ geometry: new LineString(tick(b2)), stroke: thick }),
-    );
-  }
+  // Linea di misura: con i richiami sborda un poco oltre, dentro le piazzole si ferma ai tratti.
+  const run = o.ext ? 4 * k * res : 0;
+  styles.push(new Style({ geometry: new LineString([[a2[0] - ux * run, a2[1] - uy * run], [b2[0] + ux * run, b2[1] + uy * run]]), stroke: thin }));
+  const t = 3.6 * k * res;
+  const tick = (p: Coord): Coord[] => [
+    [p[0] - ((ux + nx) * t) / Math.SQRT2 * 1.4, p[1] - ((uy + ny) * t) / Math.SQRT2 * 1.4],
+    [p[0] + ((ux + nx) * t) / Math.SQRT2 * 1.4, p[1] + ((uy + ny) * t) / Math.SQRT2 * 1.4],
+  ];
+  const heavy = new Stroke({ color, width: 1.9 * k, lineCap: 'butt' });
+  styles.push(new Style({ geometry: new LineString(tick(a2)), stroke: heavy }), new Style({ geometry: new LineString(tick(b2)), stroke: heavy }));
 
-  // Scritta sempre dritta, accanto alla linea.
+  // Scritta sempre dritta, appoggiata sopra la linea.
   let ang = Math.atan2(uy, ux);
   if (ang > Math.PI / 2) ang -= Math.PI;
   if (ang <= -Math.PI / 2) ang += Math.PI;
@@ -227,17 +217,18 @@ export function dimensionStyles(a: Coord, b: Coord, off: number, o: DimOpts): St
     sx = -sx;
     sy = -sy;
   }
-  const lift = (16 * tk * 0.5 + 3 * k) * res;
+  const lift = (16 * tk * 0.5 + 2 * k) * res;
   const mid: Coord = [(a2[0] + b2[0]) / 2 + sx * lift, (a2[1] + b2[1]) / 2 + sy * lift];
   styles.push(
     new Style({
       geometry: new Point(mid),
       text: new Text({
         text: o.text,
-        font: font(16, tk),
+        font: dimFont(16, tk),
         rotation: -ang,
         fill: new Fill({ color }),
-        stroke: new Stroke({ color: 'rgba(255,255,255,0.95)', width: 3.5 * tk }),
+        // Alone sottile: si legge anche sopra la foto senza sembrare un'etichetta.
+        stroke: new Stroke({ color: 'rgba(255,255,255,0.85)', width: 2.4 * tk }),
         overflow: true,
       }),
     }),

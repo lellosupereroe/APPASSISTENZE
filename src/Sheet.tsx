@@ -146,7 +146,7 @@ function ScaleBar({ metersPerMm, scale, widthMm }: { metersPerMm: number; scale?
         <span>{fmt(nice / 2)}</span>
         <span>{fmt(nice)}</span>
       </div>
-      <div className="ratio">Scala 1:{ratio.toLocaleString('it-IT')}</div>
+      <div className="ratio">Scala 1:{ratio.toLocaleString('it-IT')} · misure in metri</div>
     </div>
   );
 }
@@ -430,6 +430,7 @@ const TEXT_ROWS: [keyof TextMm, string][] = [
 /** Altezza dei testi in mm sulla carta: uguale in mappa, anteprima e stampa, su ogni formato. */
 function TextSizePanel() {
   const saved = useStore((s) => s.project.sheet?.textMm);
+  const decimals = useStore((s) => s.project.sheet?.dimDecimals ?? 2);
   const mm = { ...DEFAULT_TEXT_MM, ...saved } as Required<TextMm>;
   const st = useStore.getState();
   const set = (key: keyof TextMm, v: number) => {
@@ -450,6 +451,13 @@ function TextSizePanel() {
           </label>
         ))}
       </div>
+      <label className="inline-select">
+        <span>Decimali delle quote</span>
+        <select value={decimals} onChange={(e) => st.updateSheet({ dimDecimals: Number(e.target.value) as 1 | 2 })}>
+          <option value={2}>2 (10,00)</option>
+          <option value={1}>1 (10,0)</option>
+        </select>
+      </label>
       <button className="small" onClick={() => st.updateSheet({ textMm: { ...DEFAULT_TEXT_MM } })}>
         Valori iniziali
       </button>

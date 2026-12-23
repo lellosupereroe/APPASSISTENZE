@@ -110,7 +110,7 @@ export default function Inspector() {
         {isDim && (
           <>
             <p className="dim-value">
-              Misura: <b>{formatDim(Math.round(dimLength(n) * 100) / 100)} m</b>
+              Misura: <b>{formatDim(dimLength(n))} m</b>
             </p>
             <label>
               Testo (vuoto = la misura)

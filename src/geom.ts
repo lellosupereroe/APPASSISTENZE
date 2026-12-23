@@ -91,9 +91,16 @@ export function trimEnd(pts: Coord[], len: number): { line: Coord[]; base: Coord
   return { line: [pts[0], pts[0]], base: pts[0] };
 }
 
-/** Misura leggibile: senza zeri inutili (10 · 7,5 · 12,35). */
-export function formatDim(n: number): string {
-  return n.toLocaleString('it-IT', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+let dimDecimals = 2;
+/** Decimali delle quote (1 o 2), dalle impostazioni della tavola. */
+export function setDimDecimals(n: number) {
+  dimDecimals = n === 1 ? 1 : 2;
+}
+export const getDimDecimals = () => dimDecimals;
+
+/** Misura da disegno tecnico, sempre con gli stessi decimali (10,00 · 7,50, oppure 10,0 · 7,5). */
+export function formatDim(n: number, decimals = dimDecimals): string {
+  return n.toLocaleString('it-IT', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 
 export function formatSize(length: number, width: number): string {

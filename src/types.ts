@@ -101,6 +101,8 @@ export interface SheetSettings {
   textMm?: TextMm;
   /** Impostazioni di esportazione / stampa delle tavole. */
   export?: SheetExport;
+  /** Decimali delle quote e delle misure delle piazzole (assente = 2). */
+  dimDecimals?: 1 | 2;
 }
 
 /** Come esportare le tavole (assente = predefinito). */

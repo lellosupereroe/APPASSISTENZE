@@ -755,3 +755,5 @@ svg.page-map { display: block; }
 [data-theme='dark'] .list-preview { background: #0c1118; }
 .list-preview .paper { background: #fff; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22); overflow: hidden; flex: none; border-radius: 2px; }
 .list-preview iframe { border: 0; transform-origin: 0 0; background: #fff; display: block; }
+.inline-select { display: flex !important; flex-direction: row !important; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 8px; }
+.inline-select select { width: auto; }
