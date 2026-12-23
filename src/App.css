@@ -703,3 +703,6 @@ tr:hover .locked-edit, .locked-edit:focus-visible { opacity: 0.8; }
 .cols-panel { position: absolute; right: 12px; top: 50px; z-index: 30; width: 620px; max-width: calc(100% - 24px); margin: 0; box-shadow: var(--shadow-lg); }
 td.auto .old-area, td.auto .locked { white-space: nowrap; }
 td.auto { white-space: nowrap; }
+/* Stampantina in fondo a destra dell'intestazione (lontana dal nome, per non premerla per sbaglio). */
+th .th-in { display: flex; width: 100%; justify-content: space-between; gap: 10px; }
+th .th-in .print-toggle { margin-left: auto; }
