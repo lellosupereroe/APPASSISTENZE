@@ -4,6 +4,9 @@ import { formatDim } from './geom';
 import { useStore, groupNumbers, NOTE_NAMES } from './store';
 import { formatM, polygonArea } from './geom';
 import { placeGroup, zoomToGroup } from './actions';
+import { KIND_LAYER, layersOf, noteLayerId, noteSheets } from './layers';
+import { OBJECT_LAYERS } from './LayersPanel';
+import type { Note } from './types';
 
 const toNum = (s: string) => parseFloat(s.replace(',', '.'));
 
@@ -160,9 +163,7 @@ export default function Inspector() {
             <input type="checkbox" checked={!!n.smooth} onChange={(e) => up({ smooth: e.target.checked })} /> Linea curva (passa morbida per i punti)
           </label>
         )}
-        <label className="check-row">
-          <input type="checkbox" checked={!!n.overviewOnly} onChange={(e) => up({ overviewOnly: e.target.checked })} /> Solo nella tavola complessiva
-        </label>
+        <NoteLayerAndSheets n={n} up={up} />
         <p className="muted">
           Trascinalo per spostarlo; trascina i punti bianchi per modificarne la forma. <kbd>Canc</kbd> lo elimina.
         </p>
@@ -230,5 +231,65 @@ export default function Inspector() {
         </ul>
       </details>
     </section>
+  );
+}
+
+/** Livello del disegno ed eccezione per tavola ("solo in…" / "non in…"). */
+function NoteLayerAndSheets({ n, up }: { n: Note; up: (patch: Partial<Note>) => void }) {
+  const project = useStore((s) => s.project);
+  const layers = layersOf(project);
+  const ex = noteSheets(n);
+  const mode = ex?.mode ?? 'all';
+  const sheets = [
+    { key: 'all', name: 'Complessivo' },
+    ...[...project.zones].sort((a, b) => (a.letter ?? '~').localeCompare(b.letter ?? '~')).map((z) => ({ key: z.id, name: z.letter ? `Area ${z.letter}` : z.name })),
+  ];
+  const setEx = (sheetsEx: Note['sheets']) => up({ sheets: sheetsEx, overviewOnly: undefined });
+  return (
+    <>
+      <label>
+        Livello
+        <select value={noteLayerId(n, layers)} onChange={(e) => up({ layerId: e.target.value === KIND_LAYER[n.kind] ? undefined : e.target.value })}>
+          {layers
+            .filter((l) => !OBJECT_LAYERS.includes(l.id))
+            .map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+        </select>
+      </label>
+      <div className="note-sheets">
+        <label>
+          Tavole
+          <select
+            value={mode}
+            onChange={(e) => {
+              const m = e.target.value;
+              if (m === 'all') setEx(undefined);
+              else setEx({ mode: m as 'only' | 'except', keys: ex?.keys ?? ['all'] });
+            }}
+          >
+            <option value="all">come il suo livello</option>
+            <option value="only">solo in queste tavole…</option>
+            <option value="except">in tutte tranne queste…</option>
+          </select>
+        </label>
+        {ex && (
+          <div className="sheet-checks">
+            {sheets.map((s) => (
+              <label key={s.key} className="check-row">
+                <input
+                  type="checkbox"
+                  checked={ex.keys.includes(s.key)}
+                  onChange={(e) => setEx({ mode: ex.mode, keys: e.target.checked ? [...ex.keys, s.key] : ex.keys.filter((k) => k !== s.key) })}
+                />
+                {s.name}
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
   );
 }

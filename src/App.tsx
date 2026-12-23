@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import MapView, { type MapMode } from './MapView';
 import DrawTools from './DrawTools';
+import LayersPanel from './LayersPanel';
 import { patDownload, PAT_CRS, SAN_MARTINO } from './pat';
 import { fromLonLat } from 'ol/proj';
 import Tables from './Tables';
@@ -393,6 +394,7 @@ export default function App() {
               {sideClosed ? '◀' : '▶'}
             </button>
             <DrawTools mode={mode} onMode={setMode} collapsed={sideClosed} />
+            {!sideClosed && <LayersPanel />}
             {!sideClosed && <Inspector />}
           </aside>
         )}

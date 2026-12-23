@@ -34,8 +34,12 @@ export interface Note {
   color: string;
   /** Strada: larghezza in metri. Freccia: spessore in px. Etichetta: dimensione del testo in px. */
   size: number;
-  /** Mostra solo nella tavola complessiva. */
+  /** Vecchia opzione "solo nella tavola complessiva" (ora: eccezione `sheets` only ['all']). */
   overviewOnly?: boolean;
+  /** Livello del disegno; assente = quello predefinito per il suo tipo. */
+  layerId?: string;
+  /** Eccezione per tavola: mostra solo in queste tavole, oppure in tutte tranne queste (chiavi "all" o id zona). */
+  sheets?: { mode: 'only' | 'except'; keys: string[] };
   /** Altezza della scritta in mm; assente = quella predefinita per i disegni. */
   textMm?: number;
   /** Freccia e strada: linea curva (spline) che passa morbida per i punti. */
@@ -56,6 +60,33 @@ export interface SheetPage {
   scaleLocked?: boolean;
   /** Formato di carta scelto per questa tavola (assente = A3). */
   paper?: Paper;
+  /** Livelli accesi/spenti in questa tavola, per versione: chiave "idLivello|dim" o "idLivello|num". Assente = regola del livello. */
+  layers?: Record<string, boolean>;
+}
+
+/** Dove compare un livello, se una tavola non decide diversamente. */
+export interface LayerRules {
+  /** Tavola complessiva. */
+  overview: boolean;
+  /** Tavole delle singole aree. */
+  areas: boolean;
+  /** Versione Dimensioni. */
+  dim: boolean;
+  /** Versione Numeri. */
+  num: boolean;
+}
+
+/** Livello degli elementi grafici, come nei programmi CAD. */
+export interface Layer {
+  id: string;
+  name: string;
+  /** Visibile sulla mappa mentre si lavora (le tavole seguono le loro regole). */
+  visible: boolean;
+  /** Bloccato: si vede ma non si seleziona né si sposta. */
+  locked: boolean;
+  rules: LayerRules;
+  /** Livello di sistema: non si elimina. */
+  system?: boolean;
 }
 
 /** Testi e loghi comuni a tutte le tavole. */
@@ -150,6 +181,8 @@ export interface Project {
   vehicles: Vehicle[];
   sheet?: SheetSettings;
   notes?: Note[];
+  /** Livelli; assenti = quelli predefiniti. */
+  layers?: Layer[];
 }
 
 export type Selection = { kind: 'group'; code: string } | { kind: 'zone'; id: string } | { kind: 'note'; id: string } | null;

@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { parseSize, rectCorners, sameName, zoneAt } from './geom';
-import type { Group, LabelMode, Note, NoteKind, Paper, Placement, Project, Selection, SheetPage, SheetSettings, Vehicle, Zone } from './types';
+import type { Group, LabelMode, Layer, Note, NoteKind, Paper, Placement, Project, Selection, SheetPage, SheetSettings, Vehicle, Zone } from './types';
+import { layersOf, NEW_LAYER_RULES, pageLayerKey } from './layers';
 
 /** Mappa web di sfondo: nessuna, OpenStreetMap o foto satellitare. */
 export type Basemap = 'none' | 'pat' | 'osm' | 'hot' | 'street' | 'gray' | 'opentopo' | 'topo' | 'sat';
@@ -69,6 +70,16 @@ interface State {
   updateNote: (id: string, patch: Partial<Note>) => void;
   deleteNote: (id: string) => void;
   updatePage: (key: string, patch: Partial<SheetPage>) => void;
+  /** Livello in cui finiscono i nuovi disegni (null = quello del loro tipo). */
+  activeLayer: string | null;
+  setActiveLayer: (id: string | null) => void;
+  addLayer: (name: string) => string;
+  updateLayer: (id: string, patch: Partial<Layer>) => void;
+  /** Elimina un livello: i suoi disegni tornano nel livello del loro tipo. */
+  deleteLayer: (id: string) => void;
+  moveLayer: (id: string, dir: -1 | 1) => void;
+  /** Accende/spegne un livello in una tavola per una versione (undefined = torna alla regola del livello). */
+  setPageLayer: (key: string, layerId: string, mode: LabelMode, value: boolean | undefined) => void;
   setProject: (p: Project) => void;
   rename: (name: string) => void;
   select: (s: Selection) => void;
@@ -129,7 +140,48 @@ export const useStore = create<State>()(
             return { sheet: { ...sheet, pages: { ...sheet.pages, [key]: { ...DEFAULT_PAGE, ...sheet.pages[key], ...patch } } } };
           }),
         ),
-      setProject: (project) => set((s) => ({ project, selection: null, sheetView: null, loadId: s.loadId + 1 })),
+      activeLayer: null,
+      setActiveLayer: (activeLayer) => set({ activeLayer }),
+      addLayer: (name) => {
+        const id = `liv-${newId().slice(0, 8)}`;
+        set((s) => ({
+          ...mapProject(s, (p) => ({ layers: [...layersOf(p), { id, name, visible: true, locked: false, rules: { ...NEW_LAYER_RULES } }] })),
+          activeLayer: id,
+        }));
+        return id;
+      },
+      updateLayer: (id, patch) => set((s) => mapProject(s, (p) => ({ layers: layersOf(p).map((l) => (l.id === id ? { ...l, ...patch } : l)) }))),
+      deleteLayer: (id) =>
+        set((s) => ({
+          ...mapProject(s, (p) => ({
+            layers: layersOf(p).filter((l) => l.id !== id || l.system),
+            notes: (p.notes ?? []).map((n) => (n.layerId === id ? { ...n, layerId: undefined } : n)),
+          })),
+          activeLayer: s.activeLayer === id ? null : s.activeLayer,
+        })),
+      moveLayer: (id, dir) =>
+        set((s) =>
+          mapProject(s, (p) => {
+            const ls = [...layersOf(p)];
+            const i = ls.findIndex((l) => l.id === id);
+            const j = i + dir;
+            if (i < 0 || j < 0 || j >= ls.length) return {};
+            [ls[i], ls[j]] = [ls[j], ls[i]];
+            return { layers: ls };
+          }),
+        ),
+      setPageLayer: (key, layerId, mode, value) =>
+        set((s) =>
+          mapProject(s, (p) => {
+            const sheet = p.sheet ?? defaultSheet();
+            const page = { ...DEFAULT_PAGE, ...sheet.pages[key] };
+            const layers = { ...page.layers };
+            if (value === undefined) delete layers[pageLayerKey(layerId, mode)];
+            else layers[pageLayerKey(layerId, mode)] = value;
+            return { sheet: { ...sheet, pages: { ...sheet.pages, [key]: { ...page, layers } } } };
+          }),
+        ),
+      setProject: (project) => set((s) => ({ project, selection: null, sheetView: null, loadId: s.loadId + 1, activeLayer: null })),
       rename: (name) => set((s) => mapProject(s, () => ({ name }))),
       select: (selection) => set({ selection }),
       setLabelMode: (labelMode) => set({ labelMode }),

@@ -1,3 +1,4 @@
+import { layerDefault, layersOf, pageLayerKey } from './layers';
 import { BASEMAP_CREDITS, DEFAULT_PAGE, defaultSheet, useStore, type Basemap } from './store';
 import { boxScale as boxScaleFor, DEFAULT_TEXT_MM, textMmOf } from './textSize';
 import { defaultLabelPos, groupCorners, sameName, zoneTitle } from './geom';
@@ -361,6 +362,8 @@ export function SheetPanel({ onPrint, onPrintAll }: { onPrint: () => void; onPri
         </button>
         <button onClick={onPrint}>Stampa questa</button>
       </div>
+      <SheetLayers sheetKey={key} />
+
       <h4>Tutte le tavole in un PDF</h4>
       <p className="muted">
         Complessivo + {project.zones.length} aree, ognuna con la sua inquadratura. Controlla prima ogni tavola qui sopra.
@@ -445,6 +448,43 @@ function TextSizePanel() {
       <p className="muted">
         È l\'altezza delle lettere maiuscole e dei numeri sul foglio stampato, uguale in A4 come in A0. Le misure delle piazzole
         sono un po\' più piccole dei numeri. Ogni scritta disegnata può avere la sua altezza (selezionala sulla mappa).
+      </p>
+    </>
+  );
+}
+
+/** Livelli accesi/spenti in questa tavola, per la versione mostrata. */
+function SheetLayers({ sheetKey }: { sheetKey: string }) {
+  const project = useStore((s) => s.project);
+  const mode = useStore((s) => s.labelMode);
+  const st = useStore.getState();
+  const page = project.sheet?.pages[sheetKey];
+  const version = mode === 'dim' ? 'Dimensioni' : 'Numeri';
+  return (
+    <>
+      <h4>Cosa compare in questa tavola ({version})</h4>
+      <ul className="sheet-layers">
+        {layersOf(project).map((l) => {
+          const own = page?.layers?.[pageLayerKey(l.id, mode)];
+          const def = layerDefault(l, { key: sheetKey, mode });
+          return (
+            <li key={l.id} className={own !== undefined ? 'changed' : ''}>
+              <label className="check-row">
+                <input type="checkbox" checked={own ?? def} onChange={(e) => st.setPageLayer(sheetKey, l.id, mode, e.target.checked === def ? undefined : e.target.checked)} />
+                <span>{l.name}</span>
+              </label>
+              {own !== undefined && (
+                <button className="reset" title="Torna alla regola del livello" onClick={() => st.setPageLayer(sheetKey, l.id, mode, undefined)}>
+                  ↺
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="muted">
+        Vale per questa tavola, versione {version}. In grassetto le scelte diverse dalla regola del livello (le regole si cambiano dal pannello Livelli
+        della mappa).
       </p>
     </>
   );

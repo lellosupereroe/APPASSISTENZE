@@ -37,11 +37,12 @@ import 'ol/ol.css';
 import { useStore, groupNumbers, newId, nextLetter, NOTE_DEFAULTS, ZONE_COLORS } from './store';
 import { dimensionStyles, dimText, noteStyle, roadStyle, type NoteCtx } from './noteStyles';
 import { centroid, defaultLabelPos, findProblems, formatDim, groupCorners, smoothLine, nearestOnPolygon, rectCorners, snapPlacement, zoneTitle, type Problems } from './geom';
-import type { Coord, Group, LabelMode, Note, NoteKind, Paper, Placement, Project, Selection, TextMm } from './types';
+import type { Coord, Group, LabelMode, Layer, Note, NoteKind, Paper, Placement, Project, Selection, TextMm } from './types';
 import { mapApi, resolutionFor, scaleOf } from './mapApi';
 import { analyzePhoto, fullResThreshold, photoPreview } from './photoPreview';
 import { BASEMAP_CREDITS, type Basemap } from './store';
 import { textMmOf, textMultiplier } from './textSize';
+import { layerLocked, layersOf, layerShown, LAYER_GROUPS, LAYER_ZONE_LABELS, LAYER_ZONES, noteLayerId, noteShown, type SheetCtx } from './layers';
 
 export type MapMode = 'select' | 'draw-zone' | `draw-${NoteKind}`;
 
@@ -155,8 +156,11 @@ interface StyleCtx {
   t: { groups: number; zones: number; dims: number };
   textMm: Required<TextMm>;
   paper: Paper;
-  /** Mostra le etichette "AREA X" (no nelle tavole di una singola zona). */
-  showZoneLabels: boolean;
+  /** Disegni visibili qui (livelli ed eccezioni per tavola). */
+  noteVisible: (n: Note) => boolean;
+  /** Livelli bloccati: non si selezionano né si spostano. */
+  locked: (layerId: string) => boolean;
+  layers: Layer[];
 }
 
 const font = (px: number, k: number, weight = '') => `${weight} ${Math.round(px * k * 10) / 10}px sans-serif`.trim();
@@ -263,7 +267,6 @@ function zoneStyle(feature: FeatureLike, ctx: StyleCtx): Style[] {
 
 /** Etichetta "AREA X" con il becco colorato che punta al bordo della zona. */
 function zoneLabelStyle(feature: FeatureLike, resolution: number, ctx: StyleCtx): Style[] {
-  if (!ctx.showZoneLabels) return [];
   const zone = ctx.project.zones.find((z) => z.id === feature.get('zoneId'));
   if (!zone || zone.coords.length < 3) return [];
   const k = ctx.k;
@@ -353,18 +356,26 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
   const loadId = useStore((s) => s.loadId);
   const textScale = useStore((s) => s.textScale);
   const sheetView = useStore((s) => s.sheetView);
-  const showZoneLabels = !sheetView || sheetView.zoneId === null;
+  // Dove si guarda: mappa di lavoro o tavola, in versione Dimensioni o Numeri.
+  const sheetCtx: SheetCtx = { key: sheetView ? (sheetView.zoneId ?? 'all') : null, mode: labelMode };
+  const projLayers = useMemo(() => layersOf(project), [project]);
+  const shownLayer = (id: string) => layerShown(project, projLayers.find((l) => l.id === id), sheetCtx);
+  const showGroups = shownLayer(LAYER_GROUPS);
+  const showZones = shownLayer(LAYER_ZONES);
+  const showZoneLabels = shownLayer(LAYER_ZONE_LABELS);
+  const noteVisible = (n: Note) => noteShown(project, projLayers, n, sheetCtx);
+  const locked = (id: string) => layerLocked(projLayers, id);
   const problems = useMemo(() => findProblems(project.groups, project.zones), [project.groups, project.zones]);
 
   const paper: Paper = sheetView?.paper ?? 'A3';
   const mm = textMmOf(project.sheet);
   const t = { groups: textMultiplier('groups', mm.groups, paper), zones: textMultiplier('zones', mm.zones, paper), dims: textMultiplier('dims', mm.dims, paper) };
-  const ctxRef = useRef<StyleCtx>({ project, labelMode, selection, problems, k: textScale, t, textMm: mm, paper, showZoneLabels });
-  ctxRef.current = { project, labelMode, selection, problems, k: textScale, t, textMm: mm, paper, showZoneLabels };
+  const ctxRef = useRef<StyleCtx>({ project, labelMode, selection, problems, k: textScale, t, textMm: mm, paper, noteVisible, locked, layers: projLayers });
+  ctxRef.current = { project, labelMode, selection, problems, k: textScale, t, textMm: mm, paper, noteVisible, locked, layers: projLayers };
 
   const noteCtx = (): NoteCtx => {
     const c = ctxRef.current;
-    return { k: c.k, textMm: c.textMm, paper: c.paper, selectedId: c.selection?.kind === 'note' ? c.selection.id : null, hideOverviewOnly: !c.showZoneLabels, showDims: c.labelMode === 'dim' };
+    return { k: c.k, textMm: c.textMm, paper: c.paper, selectedId: c.selection?.kind === 'note' ? c.selection.id : null, shown: c.noteVisible };
   };
   const findNote = (f: FeatureLike): Note | undefined => (ctxRef.current.project.notes ?? []).find((n) => n.id === f.get('noteId'));
   // Il disegno con i punti della geometria mostrata: mentre lo si sposta o modifica, segue il mouse.
@@ -451,23 +462,28 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
       map.forEachFeatureAtPixel(
         e.pixel,
         (f, layer) => {
+          const c = ctxRef.current;
+          const note = findNote(f);
+          if (note && c.locked(noteLayerId(note, c.layers))) return false;
           if (layer === layers.labelLayer) {
+            if (c.locked(LAYER_ZONE_LABELS)) return false;
             sel = { kind: 'zone', id: f.get('zoneId') };
             return true;
           }
-          if (layer === layers.noteLayer && findNote(f)?.kind !== 'road') {
+          if (layer === layers.noteLayer && note?.kind !== 'road') {
             sel = { kind: 'note', id: f.get('noteId') };
             return true;
           }
           if (layer === layers.groupLayer) {
+            if (c.locked(LAYER_GROUPS)) return false;
             sel = { kind: 'group', code: f.get('code') };
             return true;
           }
-          if (layer === layers.roadLayer && findNote(f)?.kind === 'road' && sel?.kind !== 'group') {
+          if (layer === layers.roadLayer && note?.kind === 'road' && sel?.kind !== 'group') {
             sel = { kind: 'note', id: f.get('noteId') };
             return true;
           }
-          if (layer === layers.zoneLayer && !sel) sel = { kind: 'zone', id: f.get('zoneId') };
+          if (layer === layers.zoneLayer && !sel && !c.locked(LAYER_ZONES)) sel = { kind: 'zone', id: f.get('zoneId') };
           return false;
         },
         { hitTolerance: 3 },
@@ -476,7 +492,7 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
     });
 
     // Trascinamento piazzole.
-    const translate = new Translate({ layers: [layers.groupLayer], hitTolerance: 2 });
+    const translate = new Translate({ layers: [layers.groupLayer], hitTolerance: 2, filter: () => !ctxRef.current.locked(LAYER_GROUPS) });
     // Durante il trascinamento la posizione "grezza" segue il mouse; quella mostrata può agganciarsi alle vicine.
     let drag: { code: string; start: Coord; startPos: Placement; result: Placement; snappedTo?: string } | null = null;
     translate.on('translatestart', (e) => {
@@ -516,7 +532,8 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
       hitTolerance: 4,
       filter: (f) => {
         const sel = useStore.getState().selection;
-        return sel?.kind === 'note' && sel.id === f.get('noteId');
+        const n = findNote(f);
+        return sel?.kind === 'note' && sel.id === f.get('noteId') && !!n && !ctxRef.current.locked(noteLayerId(n, ctxRef.current.layers));
       },
     });
     moveNote.on('translateend', (e) => {
@@ -527,7 +544,7 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
     map.addInteraction(moveNote);
 
     // Trascinamento etichette "AREA X".
-    const moveLabel = new Translate({ layers: [layers.labelLayer], hitTolerance: 6 });
+    const moveLabel = new Translate({ layers: [layers.labelLayer], hitTolerance: 6, filter: () => !ctxRef.current.locked(LAYER_ZONE_LABELS) });
     moveLabel.on('translateend', (e) => {
       const f = e.features.item(0);
       if (!f) return;
@@ -800,8 +817,12 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
         : selection?.kind === 'zone'
           ? layers.zoneSource.getFeatures().find((x) => x.get('zoneId') === selection.id)
           : undefined;
-    if (f) layers.modifyFeatures.push(f);
-  }, [selection, project.zones, project.notes, layers]);
+    // Livello bloccato: niente modifica dei vertici.
+    const c = ctxRef.current;
+    const note = f && findNote(f);
+    const isLocked = note ? c.locked(noteLayerId(note, c.layers)) : selection?.kind === 'zone' && c.locked(LAYER_ZONES);
+    if (f && !isLocked) layers.modifyFeatures.push(f);
+  }, [selection, project.zones, project.notes, project.layers, layers]);
 
   useEffect(() => {
     layers.groupLayer.changed();
@@ -809,7 +830,14 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
     layers.labelLayer.changed();
     layers.noteLayer.changed();
     layers.roadLayer.changed();
-  }, [labelMode, selection, problems, project.vehicles, project.sheet?.textMm, sheetView?.paper, textScale, showZoneLabels, layers]);
+  }, [labelMode, selection, problems, project.vehicles, project.sheet, project.layers, sheetView, textScale, layers]);
+
+  // Livelli piazzole / zone / etichette: acceso o spento qui (spento = né visibile né cliccabile).
+  useEffect(() => {
+    layers.groupLayer.setVisible(showGroups);
+    layers.zoneLayer.setVisible(showZones);
+    layers.labelLayer.setVisible(showZoneLabels);
+  }, [showGroups, showZones, showZoneLabels, layers]);
 
   // Disegno di una nuova zona o di un disegno libero.
   useEffect(() => {
@@ -844,7 +872,15 @@ export default function MapView({ tiffFile, mode, onModeChange, onMessage }: Pro
       });
       draw.on('drawend', (e) => {
         const st = useStore.getState();
-        st.addNote({ id: newId(), kind, coords: featureCoords(e.feature), ...NOTE_DEFAULTS[kind], ...(kind === 'arrow' || kind === 'road' ? { smooth: true } : {}) });
+        st.addNote({
+          id: newId(),
+          kind,
+          coords: featureCoords(e.feature),
+          ...NOTE_DEFAULTS[kind],
+          ...(kind === 'arrow' || kind === 'road' ? { smooth: true } : {}),
+          // Nel livello attivo, se scelto; altrimenti in quello del suo tipo.
+          ...(st.activeLayer ? { layerId: st.activeLayer } : {}),
+        });
         onModeChange('select');
       });
     }

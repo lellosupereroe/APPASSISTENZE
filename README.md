@@ -108,3 +108,14 @@ In “🗺 Sfondi” → *Ortofoto Provincia di Trento 2015 (20 cm)* l'app mostr
 - Progetto nuovo, senza foto: “📍 Vai a San Martino di Castrozza” imposta il progetto nelle coordinate della Provincia (EPSG:25832) e porta lì la mappa.
 - Il server della Provincia non permette al browser di copiare le immagini, quindi l'ortofoto vista dal web **non va in stampa** (l'app la salta e lo dice). Per stamparla: inquadra il parco assistenze e premi “⬇ Scarica l'area visibile come GeoTIFF”, poi carica il file `.tif` con “Foto GeoTIFF…”. Si arriva a circa 800 m di lato a 20 cm/pixel; aree più grandi escono con meno dettaglio (il server non dà immagini oltre ~4000 pixel per lato).
 - I GeoTIFF “a strisce” come questi l'app li converte una volta sola in un'immagine a piena risoluzione (resta in memoria nel browser per le volte successive).
+
+## Livelli e cosa compare in ogni tavola
+
+Come nei programmi CAD, ogni elemento sta in un **livello** (pannello *Livelli* a destra, sotto gli strumenti di disegno):
+Piazzole, Zone (contorni), Etichette “AREA”, Strade, Frecce, Testi ed etichette, Simboli (C.O.), Quote, più quelli che crei con “+ Nuovo livello”.
+
+- 👁 mostra/nasconde il livello sulla mappa di lavoro (le tavole seguono le loro regole); 🔒 lo blocca: si vede ma non si seleziona né si sposta.
+- “Nuovi disegni nel livello”: dove finiscono i disegni nuovi (automatico = secondo il tipo). Ogni disegno si sposta di livello dal suo pannello.
+- Clic sul nome di un livello: nome, ordine e **regole** — in quali tavole compare (complessivo / aree) e in quali versioni (Dimensioni / Numeri). Le regole predefinite riproducono quelle di prima: quote solo nelle Dimensioni, etichette “AREA” solo nel complessivo.
+- In “Tavola / Stampa…”, **Cosa compare in questa tavola**: spunte dei livelli per la tavola e la versione aperte. Le scelte diverse dalla regola sono in grassetto, con ↺ per tornare alla regola.
+- Eccezione sul singolo disegno: “Tavole” → *solo in queste tavole…* oppure *in tutte tranne queste…*. La vecchia opzione “Solo nella tavola complessiva” diventa da sola “solo in: Complessivo”.

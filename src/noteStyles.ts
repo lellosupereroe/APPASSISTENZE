@@ -13,10 +13,8 @@ export interface NoteCtx {
   textMm: Required<TextMm>;
   paper: Paper;
   selectedId: string | null;
-  /** In una tavola di singola zona i disegni "solo complessivo" sono nascosti. */
-  hideOverviewOnly: boolean;
-  /** Le quote si vedono solo con le "Dimensioni" (mappa e tavole delle misure). */
-  showDims: boolean;
+  /** Il disegno compare qui? (livello acceso, eccezioni della tavola) */
+  shown: (n: Note) => boolean;
 }
 
 const font = (px: number, k: number) => `bold ${Math.round(px * k * 10) / 10}px sans-serif`;
@@ -69,7 +67,7 @@ function arrowHead(from: Coord, tip: Coord, half: number): Polygon {
 
 /** Stile delle strade: va su un livello sotto le zone. */
 export function roadStyle(n: Note, resolution: number, ctx: NoteCtx): Style[] {
-  if (n.kind !== 'road' || (n.overviewOnly && ctx.hideOverviewOnly)) return [];
+  if (n.kind !== 'road' || !ctx.shown(n)) return [];
   const selected = ctx.selectedId === n.id;
   const line = new LineString(n.smooth ? smoothLine(n.coords) : n.coords);
   const w = Math.max(1, n.size / resolution);
@@ -91,8 +89,7 @@ function vertexStyle(n: Note): Style {
 
 /** Stile di frecce, etichette e simboli. */
 export function noteStyle(n: Note, resolution: number, ctx: NoteCtx): Style[] {
-  if (n.kind === 'road' || (n.overviewOnly && ctx.hideOverviewOnly)) return [];
-  if (n.kind === 'dim' && !ctx.showDims) return [];
+  if (n.kind === 'road' || !ctx.shown(n)) return [];
   const k = ctx.k;
   const selected = ctx.selectedId === n.id;
   // Scala della scritta: carattere base 16 portato all'altezza in mm voluta.
