@@ -88,6 +88,22 @@ const JSON_FILTER = [{ name: 'Progetto AppAssistenze', extensions: ['json'] }];
 const stem = (file) => path.basename(file).replace(/(\.assistenze)?\.json$/i, '');
 
 ipcMain.handle('aa:checkUpdates', () => updates(false));
+
+// Tavole in PDF: la pagina di stampa preparata dall'app (formati e pagine dal CSS), vettoriale.
+let lastPdfDir = null;
+ipcMain.handle('aa:savePdf', async (_e, name) => {
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Salva il PDF delle tavole',
+    defaultPath: lastPdfDir ? path.join(lastPdfDir, name) : name,
+    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  });
+  if (r.canceled || !r.filePath) return null;
+  const data = await win.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true, margins: { marginType: 'none' } });
+  await fs.promises.writeFile(r.filePath, data);
+  lastPdfDir = path.dirname(r.filePath);
+  shell.openPath(r.filePath);
+  return r.filePath;
+});
 ipcMain.handle('aa:version', () => app.getVersion());
 
 ipcMain.handle('aa:who', () => ({ user: os.userInfo().username, host: os.hostname() }));

@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('desktop', {
   isDesktop: true,
   who: () => ipcRenderer.invoke('aa:who'),
   checkUpdates: () => ipcRenderer.invoke('aa:checkUpdates'),
+  savePdf: (name) => ipcRenderer.invoke('aa:savePdf', name),
   version: () => ipcRenderer.invoke('aa:version'),
   openDialog: () => ipcRenderer.invoke('aa:openDialog'),
   saveDialog: (name) => ipcRenderer.invoke('aa:saveDialog', name),

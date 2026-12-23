@@ -99,6 +99,28 @@ export interface SheetSettings {
   pages: Record<string, SheetPage>;
   /** Altezza dei testi in mm sulla carta, uguale su ogni formato. */
   textMm?: TextMm;
+  /** Impostazioni di esportazione / stampa delle tavole. */
+  export?: SheetExport;
+}
+
+/** Come esportare le tavole (assente = predefinito). */
+export interface SheetExport {
+  /** Disegni vettoriali (true) o tutta la tavola come immagine (false). */
+  vector?: boolean;
+  /** Foto / mappa di sfondo. */
+  background?: boolean;
+  /** Risoluzione dello sfondo in dpi. */
+  dpi?: number;
+  /** Formato per tutte le tavole; assente = quello scelto per ogni tavola. */
+  paper?: Paper;
+  /** Versioni da esportare. */
+  modes?: LabelMode[];
+  frame?: boolean;
+  folds?: boolean;
+  scaleBar?: boolean;
+  info?: boolean;
+  title?: boolean;
+  credits?: boolean;
 }
 
 /** Altezza delle maiuscole e dei numeri, in mm sulla carta stampata. */

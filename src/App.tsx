@@ -12,9 +12,10 @@ import { emptyProject, useStore, type Basemap } from './store';
 import { exportExcel, importExcel } from './excel';
 import { FRAME_MM, mapApi, mapMm, PAPER_MM, SHEET_REF_WIDTH } from './mapApi';
 import { framePage, pageKey, PrintPages, SheetOverlay, SheetPanel } from './Sheet';
-import { renderPages, type PrintJob, type PrintPage } from './exportPages';
+import { renderPages, type PageShow, type PrintJob, type PrintPage, type RenderOptions } from './exportPages';
+import { ExportDialog, type ExportOutput } from './ExportDialog';
 import { sampleProject } from './sample';
-import type { LabelMode, Project } from './types';
+import type { Project } from './types';
 import './App.css';
 
 function download(name: string, content: string) {
@@ -203,6 +204,7 @@ export default function App() {
   const excelInput = useRef<HTMLInputElement>(null);
   const projectInput = useRef<HTMLInputElement>(null);
   const fileMenu = useRef<HTMLDetailsElement>(null);
+  const [exportOpen, setExportOpen] = useState(false);
   const sharedPath = useShared((s) => s.path);
   // App installata: riprende il progetto condiviso dell'ultima volta.
   useEffect(() => {
@@ -303,20 +305,12 @@ export default function App() {
     if (s.sheetView) framePage(s.sheetView.zoneId, s.sheetView.paper);
   }, [sheetSize, sheetKey]);
 
-  const printAll = (both: boolean) => {
-    const s = useStore.getState();
-    const zones = [...s.project.zones].filter((z) => z.coords.length >= 3).sort((a, b) => (a.letter ?? '~').localeCompare(b.letter ?? '~'));
-    const ids: (string | null)[] = [null, ...zones.map((z) => z.id)];
-    const modes: LabelMode[] = both ? ['num', 'dim'] : [s.labelMode];
-    const paperOf = (zoneId: string | null) => s.project.sheet?.pages[pageKey(zoneId)]?.paper ?? 'A3';
-    printJobs(modes.flatMap((mode) => ids.map((zoneId) => ({ zoneId, mode, paper: paperOf(zoneId) }))));
-  };
-
-  // Ogni stampa (una tavola o tutte) passa dalle stesse pagine: mappa dentro la cornice, riquadri, scala.
-  const printJobs = async (jobs: PrintJob[]) => {
+  // Ogni stampa / PDF passa dalle stesse pagine: mappa dentro la cornice, riquadri, scala.
+  const printJobs = async (jobs: PrintJob[], opts?: RenderOptions, show?: PageShow, output: ExportOutput = 'print') => {
     if (!sheetView) return;
     st.select(null);
-    const pages = await renderPages(jobs, (d, t) => setProgress(`Preparo le tavole… ${d}/${t}`), setMessage);
+    setExportOpen(false);
+    const pages = await renderPages(jobs, (d, t) => setProgress(`Preparo le tavole… ${d}/${t}`), setMessage, opts, show);
     setProgress(null);
     if (!pages.length) return;
     setPrintPages(pages);
@@ -335,14 +329,22 @@ export default function App() {
       style.remove();
       setPrintPages(null);
     };
+    if (output === 'pdf' && desktop) {
+      // App installata: il PDF si salva direttamente, senza passare dalla finestra di stampa.
+      await new Promise((r) => setTimeout(r, 400));
+      const name = `${useStore.getState().project.name || 'Tavole'} - tavole.pdf`.replace(/[\\/:*?"<>|]/g, '_');
+      try {
+        const file = await desktop.savePdf(name);
+        if (file) setMessage(`PDF salvato: ${file}`);
+      } catch (err) {
+        setMessage(`PDF non salvato: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      done();
+      return;
+    }
     window.addEventListener('afterprint', done);
     // Aspetta che le immagini siano nel documento prima di aprire la stampa.
     setTimeout(() => window.print(), 300);
-  };
-
-  const startPrint = () => {
-    if (!sheetView) return;
-    printJobs([{ zoneId: sheetView.zoneId, mode: useStore.getState().labelMode, paper: sheetView.paper }]);
   };
 
   return (
@@ -532,7 +534,10 @@ export default function App() {
         )}
         </div>
         {sheetView ? (
-          <SheetPanel onPrint={startPrint} onPrintAll={printAll} />
+          <>
+            <SheetPanel onExport={() => setExportOpen(true)} />
+            {exportOpen && <ExportDialog onClose={() => setExportOpen(false)} onRun={printJobs} />}
+          </>
         ) : (
           <SidePanel closed={sideClosed} onToggle={() => setSideClosed(!sideClosed)} />
         )}

@@ -708,3 +708,33 @@ th .th-in { display: flex; width: 100%; justify-content: space-between; gap: 10p
 th .th-in .print-toggle { margin-left: auto; }
 
 input.w-camp { width: 120px; }
+
+.page-frame.no-frame { outline: none; }
+svg.page-map { display: block; }
+
+/* ---------- Esporta tavole ---------- */
+.modal-back { position: fixed; inset: 0; z-index: 100; background: rgba(15, 20, 28, 0.45); display: flex; align-items: center; justify-content: center; }
+.modal.export-dialog { width: min(980px, calc(100vw - 40px)); max-height: calc(100vh - 40px); overflow: auto; padding: 0; background: var(--surface); color: var(--text); border-radius: 14px; box-shadow: var(--shadow-lg); font-size: 13.5px; display: flex; flex-direction: column; }
+.export-dialog .modal-head, .export-dialog .modal-foot { display: flex; align-items: center; gap: 10px; padding: 14px 18px; }
+.export-dialog .modal-head { border-bottom: 1px solid var(--border); }
+.export-dialog .modal-head h3 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 16px; flex: 1; }
+.export-dialog .modal-foot { border-top: 1px solid var(--border); background: var(--subtle); border-radius: 0 0 14px 14px; }
+.export-dialog .modal-foot .spacer { flex: 1; }
+.export-grid { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 0; }
+.export-grid section { padding: 12px 18px 16px; display: flex; flex-direction: column; gap: 6px; }
+.export-grid section + section { border-left: 1px solid var(--border); }
+.export-grid h4 { margin: 8px 0 2px; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.export-grid h4:first-child { margin-top: 0; }
+.export-grid label:not(.check-row):not(.radio-row) { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.export-grid .check-row { display: flex; align-items: center; gap: 8px; }
+.export-grid .radio-row { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.export-grid .radio-row:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.export-grid .radio-row input { margin-top: 3px; }
+.export-grid .muted { font-size: 12px; }
+.sheet-list { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
+.export-grid .buttons.small button { padding: 3px 8px; font-size: 12px; }
+.small-note { font-size: 12px; }
+.export-dialog { text-align: left; }
+.export-grid .check-row, .export-grid .radio-row { flex-direction: row !important; text-align: left; justify-content: flex-start; font-weight: normal; margin: 0; }
+.export-grid .check-row input, .export-grid .radio-row input { width: auto; margin: 0; flex: none; }
+.export-grid .radio-row input { margin-top: 3px; }

@@ -8,6 +8,8 @@ interface DesktopApi {
   isDesktop: true;
   who: () => Promise<{ user: string; host: string }>;
   checkUpdates: () => Promise<void>;
+  /** Salva la pagina di stampa come PDF (vettoriale); restituisce il file o null se annullato. */
+  savePdf: (name: string) => Promise<string | null>;
   version: () => Promise<string>;
   openDialog: () => Promise<string | null>;
   saveDialog: (name: string) => Promise<string | null>;

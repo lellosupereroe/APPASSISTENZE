@@ -69,12 +69,12 @@ function useCurrentScale(paper: Paper) {
 }
 
 /** Riquadri di una tavola: loghi + info assistenza, titolo dell'area. */
-export function SheetBoxes({ zoneId, paper }: { zoneId: string | null; paper: Paper }) {
+export function SheetBoxes({ zoneId, paper, info = true, title = true }: { zoneId: string | null; paper: Paper; info?: boolean; title?: boolean }) {
   const project = useStore((s) => s.project);
   const sheet = project.sheet ?? defaultSheet();
   const page = { ...DEFAULT_PAGE, ...sheet.pages[pageKey(zoneId)] };
   const zone = project.zones.find((z) => z.id === zoneId);
-  const hasInfo = sheet.logos.length > 0 || sheet.infoTitle || sheet.infoText || sheet.warning;
+  const hasInfo = info && (sheet.logos.length > 0 || sheet.infoTitle || sheet.infoText || sheet.warning);
   const boxScale = boxScaleFor(textMmOf(sheet).boxes, paper);
   // Ingrandisce il riquadro restando attaccato al suo angolo.
   const scaled = (corner: Corner) => ({
@@ -97,7 +97,7 @@ export function SheetBoxes({ zoneId, paper }: { zoneId: string | null; paper: Pa
           {sheet.warning && <div className="i-warn">{sheet.warning}</div>}
         </div>
       )}
-      {zone && (
+      {zone && title && (
         <div className={`sheet-box title ${page.title}`} style={scaled(page.title)}>
           {zoneTitle(zone).map((l) => (
             <div key={l}>{l}</div>
@@ -167,24 +167,43 @@ export function PrintPages({ pages }: { pages: PrintPage[] }) {
 function PrintSheet({ p, basemap, credit }: { p: PrintPage; basemap: Basemap; credit: string }) {
   const paper = p.paper;
   const [w, h] = PAPER_MM[paper];
+  const s = p.show;
+  // Vettoriale: SVG con lo sfondo come immagine sotto e i disegni come linee e testi veri.
+  const map = p.svg ? (
+    <svg
+      className="page-map"
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox={`0 0 ${p.width} ${p.height}`}
+      preserveAspectRatio="none"
+      dangerouslySetInnerHTML={{
+        __html: (p.image ? `<image href="${p.image}" x="0" y="0" width="${p.width}" height="${p.height}" preserveAspectRatio="none"/>` : '') + p.svg,
+      }}
+    />
+  ) : p.image ? (
+    <img className="page-map" src={p.image} alt="" />
+  ) : null;
   return (
         <div className="print-page" data-paper={paper} style={{ width: `${w}mm`, height: `${h}mm` }}>
-          <div className="page-frame" style={{ inset: `${FRAME_MM}mm` }}>
-            <img className="page-map" src={p.image} alt="" />
-            <SheetBoxes zoneId={p.zoneId} paper={paper} />
-            <ScaleBar metersPerMm={p.metersPerMm} scale={p.scale} widthMm={mapMm(paper)[0]} />
-            {basemap !== 'none' && <div className="credits">{credit || BASEMAP_CREDITS[basemap]}</div>}
+          <div className={`page-frame ${s.frame ? '' : 'no-frame'}`} style={{ inset: `${FRAME_MM}mm` }}>
+            {map}
+            <SheetBoxes zoneId={p.zoneId} paper={paper} info={s.info} title={s.title} />
+            {s.scaleBar && <ScaleBar metersPerMm={p.metersPerMm} scale={p.scale} widthMm={mapMm(paper)[0]} />}
+            {s.credits && basemap !== 'none' && <div className="credits">{credit || BASEMAP_CREDITS[basemap]}</div>}
           </div>
-          <span className="fold top" style={{ height: `${FRAME_MM}mm` }} />
-          <span className="fold bottom" style={{ height: `${FRAME_MM}mm` }} />
-          <span className="fold left" style={{ width: `${FRAME_MM}mm` }} />
-          <span className="fold right" style={{ width: `${FRAME_MM}mm` }} />
+          {s.folds && (
+            <>
+              <span className="fold top" style={{ height: `${FRAME_MM}mm` }} />
+              <span className="fold bottom" style={{ height: `${FRAME_MM}mm` }} />
+              <span className="fold left" style={{ width: `${FRAME_MM}mm` }} />
+              <span className="fold right" style={{ width: `${FRAME_MM}mm` }} />
+            </>
+          )}
         </div>
   );
 }
 
 /** Pannello laterale dell'anteprima tavola. */
-export function SheetPanel({ onPrint, onPrintAll }: { onPrint: () => void; onPrintAll: (both: boolean) => void }) {
+export function SheetPanel({ onExport }: { onExport: () => void }) {
   const sv = useStore((s) => s.sheetView);
   const project = useStore((s) => s.project);
   const labelMode = useStore((s) => s.labelMode);
@@ -360,22 +379,11 @@ export function SheetPanel({ onPrint, onPrintAll }: { onPrint: () => void; onPri
         >
           {page.scale ? 'Ricentra' : 'Reinquadra'}
         </button>
-        <button onClick={onPrint}>Stampa questa</button>
+        <button className="primary" onClick={onExport} title="Stampa o PDF di questa tavola o di tutte, vettoriale o immagine, con le impostazioni">
+          Esporta / stampa…
+        </button>
       </div>
       <SheetLayers sheetKey={key} />
-
-      <h4>Tutte le tavole in un PDF</h4>
-      <p className="muted">
-        Complessivo + {project.zones.length} aree, ognuna con la sua inquadratura. Controlla prima ogni tavola qui sopra.
-      </p>
-      <div className="buttons">
-        <button className="primary" onClick={() => onPrintAll(false)}>
-          Tutte ({labelMode === 'num' ? 'Numeri' : 'Dimensioni'})
-        </button>
-        <button onClick={() => onPrintAll(true)} title="Prima tutte in versione Numeri, poi tutte in versione Dimensioni">
-          Numeri + Dimensioni
-        </button>
-      </div>
 
       <TextSizePanel />
 

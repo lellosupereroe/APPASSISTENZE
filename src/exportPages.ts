@@ -3,18 +3,53 @@ import { useStore } from './store';
 import { mapApi, mapMm, SHEET_REF_WIDTH } from './mapApi';
 import { framePage } from './Sheet';
 import type { LabelMode, Paper } from './types';
+import VectorLayer from 'ol/layer/Vector';
+import { vectorLayersSvg } from './svgExport';
+
+/** Come preparare le tavole. */
+export interface RenderOptions {
+  /** true: disegni vettoriali (linee e scritte nitide a ogni ingrandimento), foto sotto come immagine. */
+  vector: boolean;
+  /** Foto/mappa di sfondo nella tavola. */
+  background: boolean;
+  /** Risoluzione dello sfondo (punti per pollice sulla carta). */
+  dpi: number;
+}
+
+export const DEFAULT_RENDER: RenderOptions = { vector: true, background: true, dpi: 200 };
+
+/** Lato massimo dell'immagine per pagina (oltre, i browser e le schede video non ce la fanno). */
+const MAX_PX = 9000;
 
 /** Una tavola pronta per la stampa: immagine della mappa più i dati per riquadri e scala. */
 export interface PrintPage {
   zoneId: string | null;
   mode: LabelMode;
   image: string;
+  /** Disegni vettoriali (contenuto SVG nelle coordinate width × height). */
+  svg?: string;
+  width?: number;
+  height?: number;
   /** Metri per millimetro di carta. */
   metersPerMm: number;
   /** Scala fissa scelta per la tavola, se c'è. */
   scale?: number;
   paper: Paper;
+  /** Cosa compare sulla pagina oltre alla mappa. */
+  show: PageShow;
 }
+
+/** Elementi della pagina stampata. */
+export interface PageShow {
+  frame: boolean;
+  folds: boolean;
+  scaleBar: boolean;
+  info: boolean;
+  title: boolean;
+  credits: boolean;
+}
+
+export const SHOW_ALL: PageShow = { frame: true, folds: true, scaleBar: true, info: true, title: true, credits: true };
 
 /** Una tavola da stampare, con il suo formato. */
 export interface PrintJob {
@@ -35,6 +70,16 @@ function rendered(map: OlMap): Promise<void> {
     map.once('rendercomplete', () => resolve());
     map.render();
   });
+}
+
+/** Immagine dei soli livelli scelti (es. disegni senza foto), su fondo bianco. */
+function snapshotLayers(map: OlMap, keep: (l: unknown) => boolean): string {
+  const others = map.getAllLayers().filter((l) => !keep(l) && l.getVisible());
+  others.forEach((l) => l.setVisible(false));
+  map.renderSync();
+  const img = snapshot(map);
+  others.forEach((l) => l.setVisible(true));
+  return img;
 }
 
 /** Unisce i livelli della mappa in un'unica immagine (ricetta ufficiale di OpenLayers). */
@@ -73,6 +118,8 @@ export async function renderPages(
   jobs: PrintJob[],
   onProgress: (done: number, total: number) => void,
   onNotice?: (text: string) => void,
+  opts: RenderOptions = DEFAULT_RENDER,
+  show: PageShow = SHOW_ALL,
 ): Promise<PrintPage[]> {
   const map = mapApi.map;
   const sheetEl = document.querySelector<HTMLElement>('.print-sheet');
@@ -104,8 +151,10 @@ export async function renderPages(
       const paper = job.paper;
       // Il foglio prende la misura (in pixel) del formato di questa tavola.
       const [wmm, hmm] = mapMm(paper);
-      const w = Math.round(wmm * MM_TO_PX * QUALITY[paper]);
-      const h = Math.round(hmm * MM_TO_PX * QUALITY[paper]);
+      // In vettoriale la misura in pixel decide solo la risoluzione dello sfondo.
+      const q = opts.vector ? Math.min(opts.dpi / 96, MAX_PX / (Math.max(wmm, hmm) * MM_TO_PX)) : QUALITY[paper];
+      const w = Math.round(wmm * MM_TO_PX * q);
+      const h = Math.round(hmm * MM_TO_PX * q);
       style.textContent = `body.exporting .print-sheet { width: ${w}px !important; height: ${h}px !important; }`;
       const s = useStore.getState();
       s.setSheetView({ zoneId: job.zoneId, paper });
@@ -113,15 +162,35 @@ export async function renderPages(
       s.setTextScale(w / SHEET_REF_WIDTH);
       await wait(60);
       map.updateSize();
-      framePage(job.zoneId, paper, 60 * QUALITY[paper]);
-      await rendered(map);
+      framePage(job.zoneId, paper, 60 * q);
+      let image = '';
+      let svg: string | undefined;
+      if (opts.vector) {
+        const vec = map.getAllLayers().filter((l): l is VectorLayer => l instanceof VectorLayer && l.getVisible());
+        if (opts.background) {
+          // Solo lo sfondo come immagine: i disegni si spengono per la foto e poi si scrivono come vettori.
+          vec.forEach((l) => l.setVisible(false));
+          await rendered(map);
+          image = snapshot(map);
+          vec.forEach((l) => l.setVisible(true));
+        }
+        await rendered(map);
+        svg = vectorLayersSvg(map, vec);
+      } else {
+        await rendered(map);
+        image = opts.background ? snapshot(map) : snapshotLayers(map, (l) => l instanceof VectorLayer);
+      }
       pages.push({
         zoneId: job.zoneId,
         mode: job.mode,
-        image: snapshot(map),
+        image,
+        svg,
+        width: w,
+        height: h,
         metersPerMm: ((view.getResolution() ?? 1) * w) / wmm,
         scale: s.project.sheet?.pages[job.zoneId ?? 'all']?.scale,
         paper,
+        show,
       });
     }
     onProgress(jobs.length, jobs.length);
