@@ -9,7 +9,8 @@
   "scripts": {
     "prepara": "node prepara.js",
     "start": "node prepara.js && electron .",
-    "installatore": "node prepara.js && electron-builder --win nsis --publish never"
+    "installatore": "node prepara.js && electron-builder --win nsis --publish never",
+    "installatore-mac": "node prepara.js && electron-builder --mac dmg --universal --publish never"
   },
   "devDependencies": {
     "electron": "^39.0.0",
@@ -54,6 +55,41 @@
       ],
       "language": "1040",
       "deleteAppDataOnUninstall": false
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "AppAssistenze-${version}-Mac.${ext}"
+    },
+    "dmg": {
+      "title": "AppAssistenze ${version}",
+      "contents": [
+        {
+          "x": 150,
+          "y": 190
+        },
+        {
+          "x": 390,
+          "y": 190,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ],
+      "window": {
+        "width": 540,
+        "height": 380
+      }
     }
   },
   "aggiornamenti": {

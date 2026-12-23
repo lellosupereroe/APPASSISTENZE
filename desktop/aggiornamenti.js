@@ -8,6 +8,8 @@ const childProcess = require('child_process');
 
 const REPO = require('./package.json').aggiornamenti.repo;
 const PAGE = `https://github.com/${REPO}/releases`;
+// Su Mac si scarica il .dmg (va trascinato in Applicazioni), su Windows l'installatore .exe.
+const MAC = process.platform === 'darwin';
 
 const parse = (v) => v.split('.').map((n) => parseInt(n, 10) || 0);
 function newer(a, b) {
@@ -26,7 +28,7 @@ async function latest() {
   let best = null;
   for (const r of await res.json()) {
     const m = /^installatore-v(\d+\.\d+\.\d+)$/.exec(r.tag_name ?? '');
-    const asset = (r.assets ?? []).find((a) => /\.exe$/i.test(a.name));
+    const asset = (r.assets ?? []).find((a) => (MAC ? /\.dmg$/i : /\.exe$/i).test(a.name));
     if (!m || !asset || r.draft) continue;
     if (!best || newer(m[1], best.version)) best = { version: m[1], asset, notes: (r.body ?? '').trim() };
   }
@@ -83,8 +85,12 @@ async function checkUpdates(win, { silent = false, onQuit } = {}) {
       type: 'info',
       title: 'Aggiornamento disponibile',
       message: `È disponibile AppAssistenze ${found.version} (ora hai la ${cur}).`,
-      detail: `${notes ? `${notes}\n\n` : ''}Scaricando, l'app si chiude e parte l'installazione. Progetti e impostazioni restano.`,
-      buttons: ['Scarica e installa', 'Più tardi', 'Apri la pagina'],
+      detail: `${notes ? `${notes}\n\n` : ''}${
+        MAC
+          ? "Scaricando, si apre il disco della nuova versione: trascina AppAssistenze nella cartella Applicazioni e scegli \"Sostituisci\". Progetti e impostazioni restano."
+          : "Scaricando, l'app si chiude e parte l'installazione. Progetti e impostazioni restano."
+      }`,
+      buttons: [MAC ? 'Scarica' : 'Scarica e installa', 'Più tardi', 'Apri la pagina'],
       defaultId: 0,
       cancelId: 1,
     });
@@ -101,6 +107,13 @@ async function checkUpdates(win, { silent = false, onQuit } = {}) {
     // Prima si lascia salvare il progetto condiviso, poi si avvia l'installatore e si chiude.
     if (win && !win.isDestroyed()) await win.webContents.executeJavaScript('window.dispatchEvent(new Event("beforeunload")); 0').catch(() => {});
     await new Promise((r) => setTimeout(r, 1500));
+    if (MAC) {
+      // Apre il disco nel Finder; l'app si chiude così può essere sostituita.
+      await shell.openPath(file);
+      await new Promise((r) => setTimeout(r, 1500));
+      onQuit?.();
+      return;
+    }
     childProcess.spawn(file, [], { detached: true, stdio: 'ignore' }).unref();
     onQuit?.();
   } finally {

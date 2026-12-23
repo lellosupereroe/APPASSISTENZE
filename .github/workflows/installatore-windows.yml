@@ -1,6 +1,7 @@
 # Costruisce l'installatore Windows (AppAssistenze-Setup-x.y.z.exe) su un PC Windows di GitHub
-# e lo pubblica nella pagina "Releases" del repository.
-name: Installatore Windows
+# e la versione Mac (AppAssistenze-x.y.z-Mac.dmg) su un Mac di GitHub,
+# poi li pubblica insieme nella pagina "Releases" del repository.
+name: Installatore Windows e Mac
 
 on:
   workflow_dispatch:
@@ -41,20 +42,64 @@ jobs:
       - name: Conserva l'installatore (Actions → questa esecuzione → Artifacts)
         uses: actions/upload-artifact@v4
         with:
-          name: AppAssistenze-Setup
+          name: AppAssistenze-Windows
           path: desktop/dist/*.exe
           retention-days: 30
 
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Dipendenze
+        working-directory: desktop
+        run: npm ci --no-audit --no-fund
+
+      - name: Costruisci la versione Mac (Apple Silicon + Intel)
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run installatore-mac
+
+      - name: Conserva il .dmg (Actions → questa esecuzione → Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: AppAssistenze-Mac
+          path: desktop/dist/*.dmg
+          retention-days: 30
+
+  pubblica:
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: pacchetti
+          merge-multiple: true
+
       - name: Pubblica nella pagina Releases
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          ls -la pacchetti
           V=$(node -p "require('./desktop/package.json').version")
           TAG="installatore-v$V"
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "$TAG" desktop/dist/*.exe \
+          NOTE="Windows 10/11: scarica il file .exe e aprilo. La prima volta Windows può dire \"Windows ha protetto il PC\": clicca \"Ulteriori informazioni\" e poi \"Esegui comunque\".
+
+          Mac (Apple Silicon e Intel): scarica il file .dmg, aprilo e trascina AppAssistenze in Applicazioni. Al primo avvio macOS dice che non può verificare l'app: apri Impostazioni di Sistema → Privacy e sicurezza, scorri in basso e premi \"Apri comunque\".
+
+          Le app non sono firmate. Costruito dal commit $GITHUB_SHA."
+          gh release create "$TAG" pacchetti/*.exe pacchetti/*.dmg \
             --target "$GITHUB_SHA" \
-            --title "AppAssistenze $V per Windows" \
+            --title "AppAssistenze $V per Windows e Mac" \
             --prerelease \
-            --notes "Installatore per Windows 10/11. Scarica il file .exe qui sotto e aprilo. Alla prima installazione Windows può dire \"Windows ha protetto il PC\": clicca \"Ulteriori informazioni\" e poi \"Esegui comunque\" (l'installatore non è firmato). Costruito dal commit $GITHUB_SHA."
+            --notes "$NOTE"

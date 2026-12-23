@@ -241,8 +241,17 @@ const menu = Menu.buildFromTemplate([
   {
     label: 'AppAssistenze',
     submenu: [
-      { label: 'Ricarica', accelerator: 'F5', click: () => win && win.reload() },
+      { label: 'Ricarica', accelerator: process.platform === 'darwin' ? 'Cmd+R' : 'F5', click: () => win && win.reload() },
       { type: 'separator' },
+      // Su Mac le voci che ci si aspetta nel menu dell'app.
+      ...(process.platform === 'darwin'
+        ? [
+            { label: 'Nascondi AppAssistenze', role: 'hide' },
+            { label: 'Nascondi altre', role: 'hideOthers' },
+            { label: 'Mostra tutte', role: 'unhide' },
+            { type: 'separator' },
+          ]
+        : []),
       { label: 'Esci', role: 'quit' },
     ],
   },
