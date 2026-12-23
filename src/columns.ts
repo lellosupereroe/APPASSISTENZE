@@ -14,6 +14,8 @@ export interface ColumnDef {
   auto?: boolean;
   /** Di base esce nelle liste esportate? */
   print?: boolean;
+  /** Di base non c'è (si aggiunge con "Rimetti"). */
+  off?: boolean;
   hint?: string;
 }
 
@@ -26,9 +28,9 @@ export const COLUMN_DEFS: Record<TableId, ColumnDef[]> = {
     { id: 'driver2', label: 'Conduttore 2', kind: 'info' },
     { id: 'car', label: 'Vettura', kind: 'info' },
     { id: 'size', label: 'Misura rich.', kind: 'base', hint: 'dà le misure al gruppo nuovo e fa da controllo' },
-    { id: 'noleggiatore', label: 'Noleggiatore', kind: 'info' },
-    { id: 'scuderia', label: 'Scuderia', kind: 'info' },
-    { id: 'referente', label: 'Referente', kind: 'info' },
+    { id: 'noleggiatore', label: 'Noleggiatore', kind: 'info', off: true },
+    { id: 'scuderia', label: 'Scuderia', kind: 'info', off: true },
+    { id: 'referente', label: 'Referente', kind: 'info', off: true },
     { id: 'tel', label: 'Tel. referente', kind: 'info' },
     { id: 'group', label: 'GRP', kind: 'base', auto: true, hint: 'automatico: viene dall’Assistenza' },
     { id: 'area', label: 'Area', kind: 'base', auto: true, hint: 'automatica: viene dalla posizione del gruppo sulla mappa' },
@@ -62,6 +64,17 @@ export const isCustom = (id: string) => id.startsWith('x-');
 
 /** Colonne da mostrare, nell'ordine scelto (le colonne di sistema nuove si aggiungono al loro posto predefinito). */
 export function resolveColumns(p: Project, t: TableId): ResolvedColumn[] {
+  return fullList(p, t)
+    .filter((s) => !s.removed)
+    .flatMap((s) => {
+      const def = COLUMN_DEFS[t].find((d) => d.id === s.id);
+      if (!def && !isCustom(s.id)) return [];
+      return [{ id: s.id, label: s.label || def?.label || s.id, print: s.print ?? def?.print ?? true, custom: !def, def }];
+    });
+}
+
+/** Tutte le impostazioni, comprese le colonne eliminate o spente di base, nell'ordine. */
+function fullList(p: Project, t: TableId): ColumnSetting[] {
   const defs = COLUMN_DEFS[t];
   const saved = p.columns?.[t] ?? [];
   const list: ColumnSetting[] = [...saved];
@@ -70,27 +83,18 @@ export function resolveColumns(p: Project, t: TableId): ResolvedColumn[] {
     // Dopo la colonna di sistema che la precede (o in testa).
     const prev = defs.slice(0, i).reverse().find((x) => list.some((s) => s.id === x.id));
     const at = prev ? list.findIndex((s) => s.id === prev.id) + 1 : 0;
-    list.splice(at, 0, { id: d.id });
+    list.splice(at, 0, d.off ? { id: d.id, removed: true } : { id: d.id });
   });
-  const out: ResolvedColumn[] = [];
-  for (const s of list) {
-    if (s.removed) continue;
-    const def = defs.find((d) => d.id === s.id);
-    if (!def && !isCustom(s.id)) continue;
-    out.push({ id: s.id, label: s.label || def?.label || s.id, print: s.print ?? def?.print ?? true, custom: !def, def });
-  }
-  return out;
+  return list;
 }
 
 /** Impostazioni complete (con le colonne eliminate) da modificare e salvare. */
 export function columnSettings(p: Project, t: TableId): ColumnSetting[] {
-  const shown = resolveColumns(p, t);
-  const saved = p.columns?.[t] ?? [];
-  const removed = saved.filter((s) => s.removed);
-  return [...shown.map((c) => ({ ...saved.find((s) => s.id === c.id), id: c.id })), ...removed];
+  const all = fullList(p, t);
+  return [...all.filter((s) => !s.removed), ...all.filter((s) => s.removed)];
 }
 
-export const isRemoved = (p: Project, t: TableId, id: string) => !!p.columns?.[t]?.some((s) => s.id === id && s.removed);
+export const isRemoved = (p: Project, t: TableId, id: string) => !!fullList(p, t).some((s) => s.id === id && s.removed);
 
 /** Colonne di sistema eliminate, da poter rimettere. */
 export const removedColumns = (p: Project, t: TableId) =>
