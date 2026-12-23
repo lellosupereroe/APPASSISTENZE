@@ -355,7 +355,7 @@ function assignTeam(p: Project, id: string, rawTeam: string): Partial<Project> {
   let area = v.area;
   let finalTeam = team;
 
-  if (v.priority === 'GM') {
+  if (isGM(v)) {
     // I gommisti hanno ognuno la sua piazzola: il team ne cambia solo il nome.
     if (old) groups = groups.map((g) => (g.code === old.code ? { ...g, team, label: team || g.label } : g));
     else if (team) {
@@ -403,7 +403,7 @@ function assignGroupTeam(p: Project, code: string, team: string): Partial<Projec
   let groups = p.groups.map((x) => (x.code === code ? { ...x, team } : x));
   const emptied = new Set<string>();
   let vehicles = p.vehicles.map((v) => {
-    if (v.priority === 'GM') return v;
+    if (isGM(v)) return v;
     if (team && sameName(v.team, team) && v.groupCode !== code) {
       if (v.groupCode) emptied.add(v.groupCode);
       return { ...v, team, groupCode: code, area: g.area || v.area };
@@ -412,7 +412,7 @@ function assignGroupTeam(p: Project, code: string, team: string): Partial<Projec
   });
   // Chi era nel gruppo con un'altra assistenza si riassegna in base alla propria.
   let proj: Project = { ...p, groups, vehicles };
-  for (const v of vehicles.filter((x) => x.groupCode === code && x.priority !== 'GM' && !sameName(x.team, team))) {
+  for (const v of vehicles.filter((x) => x.groupCode === code && !isGM(x) && !sameName(x.team, team))) {
     proj = { ...proj, ...assignTeam({ ...proj, vehicles: proj.vehicles.map((x) => (x.id === v.id ? { ...x, groupCode: '' } : x)) }, v.id, v.team) };
   }
   groups = proj.groups;
@@ -421,3 +421,6 @@ function assignGroupTeam(p: Project, code: string, team: string): Partial<Projec
   groups = groups.filter((x) => !emptied.has(x.code) || x.code === code || x.pos || vehicles.some((v) => v.groupCode === x.code));
   return { groups, vehicles };
 }
+
+/** Gommista: nel campionato c'è scritto "GM". Ha sempre la sua piazzola. */
+export const isGM = (v: { priority: string }) => v.priority.trim().toUpperCase() === 'GM';

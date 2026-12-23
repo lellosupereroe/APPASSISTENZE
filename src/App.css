@@ -706,3 +706,5 @@ td.auto { white-space: nowrap; }
 /* Stampantina in fondo a destra dell'intestazione (lontana dal nome, per non premerla per sbaglio). */
 th .th-in { display: flex; width: 100%; justify-content: space-between; gap: 10px; }
 th .th-in .print-toggle { margin-left: auto; }
+
+input.w-camp { width: 120px; }

@@ -2,7 +2,8 @@ import * as XLSX from 'xlsx';
 import { formatSize, groupCorners, parseSize, zoneAt } from './geom';
 import { resolveColumns } from './columns';
 import { groupNumbers, newId } from './store';
-import type { Group, Priority, Project, Vehicle, VehicleStatus } from './types';
+import type { Group, Project, Vehicle, VehicleStatus } from './types';
+import { isGM } from './store';
 
 const norm = (s: unknown) =>
   String(s ?? '')
@@ -16,7 +17,7 @@ const COLUMNS: Record<keyof Omit<Vehicle, 'id' | 'extra'>, string[]> = {
   num: ['num', 'numero', 'n'],
   team: ['team assistenza', 'team'],
   noleggiatore: ['noleggiatore'],
-  priority: ['priorita'],
+  priority: ['campionato', 'priorita'],
   driver1: ['conduttore 1', 'conduttore1', 'pilota'],
   driver2: ['conduttore 2', 'conduttore2', 'navigatore'],
   make: ['marca'],
@@ -87,13 +88,13 @@ export async function importExcel(file: File, current: Project): Promise<ImportR
     const numRaw = get(row, 'num');
     const num = typeof numRaw === 'number' ? numRaw : parseInt(str(numRaw), 10);
     const note = str(get(row, 'note'));
-    const priority = str(get(row, 'priority')).toUpperCase() as Priority;
+    const priority = str(get(row, 'priority'));
     const v: Vehicle = {
       id: newId(),
       num: Number.isFinite(num) ? num : null,
       team: str(get(row, 'team')),
       noleggiatore: str(get(row, 'noleggiatore')).replace(/^-$/, ''),
-      priority: ['M', 'S', 'GM'].includes(priority) ? priority : '',
+      priority: priority.toUpperCase() === 'GM' ? 'GM' : priority,
       driver1: str(get(row, 'driver1')),
       driver2: str(get(row, 'driver2')),
       make: str(get(row, 'make')),
@@ -110,9 +111,9 @@ export async function importExcel(file: File, current: Project): Promise<ImportR
         : statusFromNote(note)) as VehicleStatus,
     };
     if (customCols.length) v.extra = Object.fromEntries(customCols.map((c) => [c.id, str(row[c.idx])]));
-    if (v.num === null && v.priority !== 'GM') warnings.push(`Senza numero di gara: ${v.driver1 || v.team || '(riga vuota)'}`);
+    if (v.num === null && !isGM(v)) warnings.push(`Senza numero di gara: ${v.driver1 || v.team || '(riga vuota)'}`);
 
-    if (v.priority === 'GM' && v.groupCode) {
+    if (isGM(v) && v.groupCode) {
       // Ogni gommista ha la sua piazzola, anche se condivide il codice GRP.
       const i = (gmCount.get(v.groupCode) ?? 0) + 1;
       gmCount.set(v.groupCode, i);
@@ -192,7 +193,7 @@ export function exportExcel(project: Project): void {
     'Num.': v.num,
     'Team Assistenza': v.team,
     Noleggiatore: v.noleggiatore,
-    Priorità: v.priority,
+    Campionato: v.priority,
     'Conduttore 1': v.driver1,
     'Conduttore 2': v.driver2,
     Marca: v.make,

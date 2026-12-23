@@ -21,7 +21,7 @@ export const COLUMN_DEFS: Record<TableId, ColumnDef[]> = {
   vetture: [
     { id: 'num', label: 'Num.', kind: 'base' },
     { id: 'team', label: 'Assistenza', kind: 'base', hint: 'scrivendo il team la vettura entra nel suo gruppo' },
-    { id: 'priority', label: 'Prio', kind: 'base', hint: 'GM = gommista, ha sempre la sua piazzola' },
+    { id: 'priority', label: 'Campionato', kind: 'base', hint: 'testo libero; GM = gommista, ha sempre la sua piazzola' },
     { id: 'driver1', label: 'Conduttore 1', kind: 'info' },
     { id: 'driver2', label: 'Conduttore 2', kind: 'info' },
     { id: 'car', label: 'Vettura', kind: 'info' },

@@ -164,7 +164,8 @@ export interface ColumnSetting {
   removed?: boolean;
 }
 
-export type Priority = 'M' | 'S' | 'GM' | '';
+/** Campionato (testo libero). "GM" = gommista: ha sempre la sua piazzola. */
+export type Priority = string;
 export type VehicleStatus = 'attivo' | 'ritirato' | 'da verificare';
 
 /** Una vettura iscritta (una riga del foglio Assistenze). */
@@ -173,6 +174,7 @@ export interface Vehicle {
   num: number | null;
   team: string;
   noleggiatore: string;
+  /** Campionato (era "priorità"); "GM" = gommista. */
   priority: Priority;
   driver1: string;
   driver2: string;

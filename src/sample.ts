@@ -38,7 +38,7 @@ export function sampleProject(): Project {
       num,
       team,
       noleggiatore: '',
-      priority: num > 60 ? ('S' as const) : ('M' as const),
+      priority: num > 60 ? 'TROFEO BETA' : 'COPPA ALFA',
       driver1: nextName(),
       driver2: nextName(),
       make: 'MARCA',

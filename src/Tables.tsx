@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
-import { useStore, groupNumbers, newId, nextGroupCode } from './store';
+import { useStore, groupNumbers, isGM, newId, nextGroupCode } from './store';
 import { placeGroup, showOnMap, zoomToGroup } from './actions';
 import { findProblems, formatM, polygonArea, sameName } from './geom';
 import { checkVehicles, type Issue } from './checks';
@@ -44,7 +44,7 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
   const placed = project.groups.filter((g) => g.pos).length;
   // Le assistenze scritte nelle vetture (gommisti esclusi): sono le voci del menu nei Gruppi.
   const teamNames = useMemo(
-    () => [...new Set(project.vehicles.filter((v) => v.priority !== 'GM' && v.team.trim()).map((v) => v.team.trim()))].sort((a, b) => a.localeCompare(b)),
+    () => [...new Set(project.vehicles.filter((v) => !isGM(v) && v.team.trim()).map((v) => v.team.trim()))].sort((a, b) => a.localeCompare(b)),
     [project.vehicles],
   );
 
@@ -125,16 +125,7 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
     const byId: Record<string, Omit<Col<Vehicle>, 'key' | 'label'>> = {
       num: { value: (v) => v.num },
       team: { value: (v) => v.team },
-      priority: {
-        value: (v) => v.priority,
-        options: [
-          { value: 'M', label: 'M' },
-          { value: 'S', label: 'S' },
-          { value: 'GM', label: 'GM' },
-          { value: '=', label: '(vuota)' },
-        ],
-        test: (v, f) => (f === '=' ? !v.priority : v.priority === f),
-      },
+      priority: { value: (v) => v.priority },
       car: { value: (v) => `${v.make} ${v.model}`.trim() },
       group: {
         value: (v) => groupOf(v)?.displayCode ?? v.groupCode,
@@ -295,7 +286,7 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
     }, 50);
   const addVehicle = () => {
     const id = newId();
-    st.addVehicle({ id, num: null, team: '', noleggiatore: '', priority: 'M', driver1: '', driver2: '', make: '', model: '', scuderia: '', size: '', groupCode: '', area: '', referente: '', tel: '', note: '', status: 'attivo' });
+    st.addVehicle({ id, num: null, team: '', noleggiatore: '', priority: '', driver1: '', driver2: '', make: '', model: '', scuderia: '', size: '', groupCode: '', area: '', referente: '', tel: '', note: '', status: 'attivo' });
     focusRow(id);
   };
   const addGroup = (jolly: boolean) => {
@@ -396,6 +387,12 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
         ))}
       </datalist>
       {colsOpen && tab !== 'zone' && <ColumnsPanel table={tab} onClose={() => setColsOpen(false)} />}
+      {/* Campionati già scritti, proposti mentre si scrive. */}
+      <datalist id="camp-list">
+        {[...new Set(project.vehicles.map((v) => v.priority.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)).map((c) => (
+          <option key={c} value={c} />
+        ))}
+      </datalist>
       <div className="table-wrap">
         {tab === 'gruppi' && (
           <table>
@@ -608,12 +605,7 @@ function VehicleRow({ v, cols, groups, areaNames, issues, style }: { v: Vehicle;
       case 'priority':
         return (
           <td key={c.id}>
-            <select className="w-prio" value={v.priority} onChange={(e) => up({ priority: e.target.value as Vehicle['priority'] })}>
-              <option value="">–</option>
-              <option value="M">M</option>
-              <option value="S">S</option>
-              <option value="GM">GM</option>
-            </select>
+            <input className="w-camp" list="camp-list" value={v.priority} placeholder="campionato" title="Testo libero: scegli tra quelli già scritti o scrivine uno nuovo. GM = gommista (piazzola propria)." onChange={(e) => up({ priority: e.target.value })} />
           </td>
         );
       case 'car':
