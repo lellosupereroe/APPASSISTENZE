@@ -131,7 +131,8 @@ export default function Tables({ full = false, onClose }: { full?: boolean; onCl
         ],
         test: (v, f) => v.status === f,
       },
-      text('note', 'Note'),
+      // Le note restano nell'app ma non nelle liste esportate (righe più basse, meno pagine).
+      { ...text('note', 'Note'), noExport: true },
       { key: 'actions', label: '', value: () => null, noFilter: true, noExport: true },
     ];
   }, [issues, full, project.groups, areaOptions]);

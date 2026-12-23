@@ -8,11 +8,21 @@ const svg = (d: ReactNode, size = 18) => (
 );
 
 export const Icon = {
+  /** Logo: segnaposto con le piazzole, versione scura. */
   logo: (
-    <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden className="logo">
-      <rect width="32" height="32" rx="8" fill="currentColor" />
-      <path d="M8 22V12l4-3 4 3v10M16 22V15l4-3 4 3v7" fill="none" stroke="#fff" strokeWidth="2" strokeLinejoin="round" />
-      <path d="M6 23h20" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
+    <svg viewBox="0 0 64 64" width="28" height="28" aria-hidden className="logo">
+      <defs>
+        <linearGradient id="logo-bg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#1e3354" />
+          <stop offset="1" stopColor="#0f1b2e" />
+        </linearGradient>
+      </defs>
+      <rect width="64" height="64" rx="15" fill="url(#logo-bg)" />
+      <path d="M32 9c-10 0-18 7.6-18 17.4C14 39 32 55 32 55s18-16 18-28.6C50 16.6 42 9 32 9Z" fill="#fff" />
+      <rect x="21.5" y="18" width="9" height="6.5" rx="1.3" fill="#2f6bff" />
+      <rect x="33.5" y="18" width="9" height="6.5" rx="1.3" fill="#ffb020" />
+      <rect x="21.5" y="27.5" width="9" height="6.5" rx="1.3" fill="#ffb020" />
+      <rect x="33.5" y="27.5" width="9" height="6.5" rx="1.3" fill="#2f6bff" />
     </svg>
   ),
   map: svg(<path d="M9 4 3 6.5v13L9 17l6 3 6-2.5v-13L15 7 9 4Zm0 0v13m6-10v13" />),

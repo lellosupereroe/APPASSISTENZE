@@ -25,6 +25,8 @@ export function exportListExcel(d: ListData): void {
   const aoa = [d.headers, ...d.rows];
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   ws['!cols'] = d.headers.map((h, i) => ({ wch: Math.min(40, Math.max(6, String(h).length + 2, ...d.rows.map((r) => String(r[i] ?? '').length + 1))) }));
+  // Margini stretti: più righe per pagina quando si stampa da Excel.
+  ws['!margins'] = { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 };
   if (d.rows.length) ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: d.rows.length, c: d.headers.length - 1 } }) };
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, fileName(d.title).slice(0, 31));
@@ -59,9 +61,21 @@ export function exportListExcel(d: ListData): void {
     const s = i === 0 ? 1 : c ? 3 + palette.indexOf(c) : 2;
     return `<row r="${r}"${attrs}>${cells.replace(/<c r="/g, `<c s="${s}" r="`)}</row>`;
   });
+  // Stampa da Excel: tutte le colonne in larghezza su un foglio, orizzontale se le colonne sono tante.
+  sheet = sheet.replace(/<worksheet([^>]*)>/, '<worksheet$1><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
+  sheet = sheet.replace(
+    /(<pageMargins[^>]*\/>)/,
+    `$1<pageSetup paperSize="9" orientation="${d.headers.length > 11 ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/>`,
+  );
   // Intestazione sempre visibile scorrendo.
   sheet = sheet.replace('<sheetView workbookViewId="0"/>', '<sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView>');
   put('xl/worksheets/sheet1.xml', sheet);
+  // L'intestazione si ripete in cima a ogni pagina stampata.
+  const sheetName = fileName(d.title).slice(0, 31).replace(/'/g, "''");
+  const title = `<definedName name="_xlnm.Print_Titles" localSheetId="0">'${sheetName}'!$1:$1</definedName>`;
+  const wbXml = text('xl/workbook.xml');
+  // Un solo elemento <definedNames> (SheetJS ne scrive già uno per i filtri).
+  put('xl/workbook.xml', wbXml.includes('<definedNames>') ? wbXml.replace('<definedNames>', `<definedNames>${title}`) : wbXml.replace('</sheets>', `</sheets><definedNames>${title}</definedNames>`));
 
   const out = XLSX.CFB.write(cfb, { fileType: 'zip', type: 'array' }) as unknown as ArrayLike<number>;
   const blob = new Blob([new Uint8Array(out as ArrayLike<number>)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -81,21 +95,36 @@ export function printList(d: ListData): boolean {
   const rows = d.rows
     .map((r, i) => `<tr${d.colors[i] ? ` style="background:${d.colors[i]}"` : ''}>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`)
     .join('');
-  w.document.write(`<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>${esc(d.title)}</title><style>
-    @page { size: A4 ${d.headers.length > 8 ? 'landscape' : 'portrait'}; margin: 12mm; }
-    body { font-family: 'Segoe UI', system-ui, sans-serif; color: #1c2430; margin: 0; padding: 16px; }
-    h1 { font-size: 18px; margin: 0 0 2px; } .sub { color: #6b7480; font-size: 11px; margin-bottom: 10px; }
-    table { border-collapse: collapse; width: 100%; font-size: 11px; }
-    th { background: #e9ecf1; text-align: left; padding: 5px 6px; border: 1px solid #c9ced6; font-size: 10.5px; text-transform: uppercase; letter-spacing: .03em; }
-    td { padding: 4px 6px; border: 1px solid #c9ced6; }
+  w.document.write(`<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><title>${esc(d.title)}</title><style id="page">@page { size: A4 portrait; margin: 8mm; }</style><style>
+    body { font-family: 'Segoe UI', Arial, sans-serif; color: #1c2430; margin: 0; padding: 16px; }
+    h1 { font-size: 13px; margin: 0; } .sub { color: #6b7480; font-size: 8.5px; margin: 1px 0 5px; }
+    /* Righe su una sola linea e celle strette: più righe per pagina, meno fogli. */
+    table { border-collapse: collapse; font-size: 9.5px; line-height: 1.15; }
+    th { background: #e9ecf1; text-align: left; padding: 2px 4px; border: 0.5pt solid #b9bfc8; font-size: 8px; text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; }
+    td { padding: 1.5px 4px; border: 0.5pt solid #c9ced6; white-space: nowrap; }
     thead { display: table-header-group; } tr { break-inside: avoid; }
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    .bar { margin-bottom: 12px; } .bar button { font: inherit; padding: 6px 14px; border-radius: 8px; border: 1px solid #2f6bff; background: #2f6bff; color: #fff; cursor: pointer; }
+    .bar { margin-bottom: 12px; display: flex; gap: 10px; align-items: center; font-size: 12px; color: #6b7480; }
+    .bar button { font: inherit; font-size: 13px; padding: 6px 14px; border-radius: 8px; border: 1px solid #2f6bff; background: #2f6bff; color: #fff; cursor: pointer; }
     @media print { .bar { display: none; } body { padding: 0; } }
   </style></head><body>
-  <div class="bar"><button onclick="print()">Stampa / Salva PDF</button></div>
+  <div class="bar"><button onclick="print()">Stampa / Salva PDF</button><span id="info"></span></div>
   <h1>${esc(d.title)}</h1><div class="sub">${esc(d.subtitle)}</div>
   <table><thead><tr>${d.headers.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>
+  <script>
+    // Verticale se la tabella ci sta (più righe per foglio), altrimenti orizzontale; se è ancora troppo larga si rimpicciolisce.
+    (function () {
+      var mm = 96 / 25.4, t = document.querySelector('table'), w = t.scrollWidth;
+      var land = w > (210 - 16) * mm, avail = ((land ? 297 : 210) - 16) * mm;
+      var zoom = Math.min(1, avail / w);
+      document.getElementById('page').textContent = '@page { size: A4 ' + (land ? 'landscape' : 'portrait') + '; margin: 8mm; }';
+      if (zoom < 1) t.style.zoom = zoom; else t.style.width = '100%';
+      var rowH = t.querySelector('tbody tr') ? t.querySelector('tbody tr').getBoundingClientRect().height * zoom : 15;
+      var perPage = Math.floor((((land ? 210 : 297) - 16) * mm - 40) / rowH);
+      var pages = Math.max(1, Math.ceil(${d.rows.length} / perPage));
+      document.getElementById('info').textContent = 'A4 ' + (land ? 'orizzontale' : 'verticale') + ' · circa ' + perPage + ' righe per pagina · ' + pages + (pages === 1 ? ' pagina' : ' pagine');
+    })();
+  </script>
   </body></html>`);
   w.document.close();
   return true;
