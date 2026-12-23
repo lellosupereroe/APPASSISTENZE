@@ -1,0 +1,41 @@
+{
+  "name": "appassistenze-desktop",
+  "productName": "AppAssistenze",
+  "version": "1.0.0",
+  "description": "AppAssistenze - parco assistenze (versione da installare)",
+  "author": "AppAssistenze",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "prepara": "node prepara.js",
+    "start": "node prepara.js && electron .",
+    "installatore": "node prepara.js && electron-builder --win nsis --publish never"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "it.appassistenze.desktop",
+    "productName": "AppAssistenze",
+    "copyright": "AppAssistenze",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "app/**", "build/icon.png"],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.ico",
+      "artifactName": "AppAssistenze-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "AppAssistenze",
+      "installerLanguages": ["it_IT"],
+      "language": "1040",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

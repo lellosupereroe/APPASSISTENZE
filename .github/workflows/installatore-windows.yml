@@ -1,0 +1,60 @@
+# Costruisce l'installatore Windows (AppAssistenze-Setup-x.y.z.exe) su un PC Windows di GitHub
+# e lo pubblica nella pagina "Releases" del repository.
+name: Installatore Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/prototipo-mappa-tabella]
+    paths:
+      - AppAssistenze.html
+      - desktop/**
+      - .github/workflows/installatore-windows.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: installatore-windows
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Dipendenze
+        working-directory: desktop
+        run: npm ci --no-audit --no-fund
+
+      - name: Costruisci l'installatore
+        working-directory: desktop
+        run: npm run installatore
+
+      - name: Conserva l'installatore (Actions → questa esecuzione → Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: AppAssistenze-Setup
+          path: desktop/dist/*.exe
+          retention-days: 30
+
+      - name: Pubblica nella pagina Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(node -p "require('./desktop/package.json').version")
+          TAG="installatore-v$V"
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" desktop/dist/*.exe \
+            --target "$GITHUB_SHA" \
+            --title "AppAssistenze $V per Windows" \
+            --prerelease \
+            --notes "Installatore per Windows 10/11. Scarica il file .exe qui sotto e aprilo. Alla prima installazione Windows può dire \"Windows ha protetto il PC\": clicca \"Ulteriori informazioni\" e poi \"Esegui comunque\" (l'installatore non è firmato). Costruito dal commit $GITHUB_SHA."
